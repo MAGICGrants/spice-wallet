@@ -12,7 +12,7 @@ const _languageNames = {'en': ('English', 'English'), 'pt': ('Português', 'Port
 
 /// Theme picker — Light / Dark / System, each with a mini preview swatch. The
 /// shared view carries the layout; this supplies Spice's strings + warm swatch
-/// colours and applies the choice immediately via [ThemeModel].
+/// colours and applies the saved choice via [ThemeModel].
 Future<void> showThemeSheet(BuildContext context) {
   final i18n = AppLocalizations.of(context)!;
   final theme = context.read<ThemeModel>();
@@ -21,7 +21,8 @@ Future<void> showThemeSheet(BuildContext context) {
     labels: SettingsPickerLabels(
       title: i18n.shared.settingsThemeLabel,
       subtitle: i18n.shared.settingsThemeSheetSubtitle,
-      done: i18n.shared.done,
+      save: i18n.shared.save,
+      cancel: i18n.shared.cancel,
     ),
     options: [
       ThemePickerOption(
@@ -65,21 +66,16 @@ Future<void> showThemeSheet(BuildContext context) {
 
 /// Language picker — the app's supported locales, native + English name.
 Future<void> showLanguageSheet(BuildContext context) {
+  final i18n = AppLocalizations.of(context)!;
   final language = context.read<LanguageModel>();
   return showLanguagePickerSheet(
     context,
-    // Resolved per build from the sheet's own context rather than captured
-    // here: picking a language re-localizes the app while this sheet is still
-    // the thing on screen, and a snapshot would leave it in the old language --
-    // looking for all the world like the setting did not take.
-    labels: (context) {
-      final i18n = AppLocalizations.of(context)!;
-      return SettingsPickerLabels(
-        title: i18n.shared.settingsLanguageLabel,
-        subtitle: i18n.shared.settingsLanguageSheetSubtitle,
-        done: i18n.shared.done,
-      );
-    },
+    labels: SettingsPickerLabels(
+      title: i18n.shared.settingsLanguageLabel,
+      subtitle: i18n.shared.settingsLanguageSheetSubtitle,
+      save: i18n.shared.save,
+      cancel: i18n.shared.cancel,
+    ),
     options: [
       for (final locale in AppLocalizations.supportedLocales)
         LanguagePickerOption(
