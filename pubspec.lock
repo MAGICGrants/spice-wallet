@@ -1299,8 +1299,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_background"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1308,8 +1308,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_backup"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1317,8 +1317,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_backup_platform"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1326,8 +1326,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_bitcoin"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1335,8 +1335,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_domain"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1344,8 +1344,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_ethereum"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1353,8 +1353,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_fhse"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1362,8 +1362,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_fiat"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1371,8 +1371,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_infra"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1380,8 +1380,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_monero"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1389,8 +1389,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_openalias"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
@@ -1398,8 +1398,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/wallet_ui"
-      ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
-      resolved-ref: bfc0990d2a3ef9fc19453e1ad52cece2847b1e43
+      ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
+      resolved-ref: "5fd03bd94c2ca24b47a9b7055039c97570c380aa"
       url: "https://github.com/MAGICGrants/wallet-core"
     source: git
     version: "0.1.0"
