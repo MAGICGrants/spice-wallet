@@ -59,8 +59,8 @@ export CARGO_HOME=/tmp/spice-cargo
 # cargokit requires an NDK package.xml (absent in unzipped NDKs)
 [ -f "$ANDROID_HOME/ndk/$NDK/package.xml" ] || touch "$ANDROID_HOME/ndk/$NDK/package.xml"
 # Flutter's build hooks (Tor) take the NDK from ANDROID_NDK_HOME, else the
-# newest one installed, and Tor's OpenSSL records its path; fdroidserver sets
-# it from the recipe's ndk:, and release.yml sets the same NDK and path.
+# newest one installed; fdroidserver sets it from the recipe's ndk:, and
+# release.yml sets the same NDK.
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
 "$FLUTTER/bin/flutter" pub get --offline --enforce-lockfile
 bash scripts/pin-rust-toolchain.sh
