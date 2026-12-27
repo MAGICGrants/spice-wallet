@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/util/platform.dart';
@@ -414,17 +413,10 @@ class _RootAppState extends State<_RootApp>
         return buildAppLock(
           cover: (_) =>
               UnlockScreen(onUnlocked: hideAppLockCover, onKeyNeeded: appLockCoverNeedsKey),
-          // Brand-tone skeletons (the default grey clashes with the scheme); the
-          // token resolves to the current theme.
-          child: SkeletonizerConfig(
-            data: SkeletonizerConfigData(
-              effectResolver: (_) => SolidColorEffect(color: BrandColors.surfaceMuted),
-            ),
-            // Desktop: Cmd+[ / Alt+Left goes back a screen.
-            child: DesktopBackShortcut(
-              navigatorKey: _navigatorKey,
-              child: child ?? const SizedBox.shrink(),
-            ),
+          // Desktop: Cmd+[ / Alt+Left goes back a screen.
+          child: DesktopBackShortcut(
+            navigatorKey: _navigatorKey,
+            child: child ?? const SizedBox.shrink(),
           ),
         );
       },

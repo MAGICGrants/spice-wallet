@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
+import 'package:spice_wallet/widgets/loading_bar.dart';
 import 'package:spice_wallet/widgets/lws_approval_notice.dart';
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
@@ -293,7 +293,7 @@ class _BalanceHero extends StatelessWidget {
             Semantics(
               label: i18n.shared.a11yLoading,
               excludeSemantics: true,
-              child: Skeletonizer(child: Text('0.0000', style: _balanceStyle)),
+              child: LoadingBar('0.0000', style: _balanceStyle),
             )
           else
             // Every digit of an 18-decimal coin is wide at this size.
@@ -501,24 +501,19 @@ class _AssetRow extends StatelessWidget {
                   Semantics(
                     label: loading ? i18n.shared.a11yLoading : null,
                     excludeSemantics: loading,
-                    child: Skeletonizer(
-                      enabled: loading,
-                      child: Text(
-                        loading
-                            ? '0.000000'
-                            : '${_amountText(wallet, fiatRate)} ${wallet.coinSymbol}',
-                        style: _amountStyle,
-                      ),
-                    ),
+                    child: loading
+                        ? LoadingBar('0.000000', style: _amountStyle)
+                        : Text(
+                            '${_amountText(wallet, fiatRate)} ${wallet.coinSymbol}',
+                            style: _amountStyle,
+                          ),
                   ),
                 ],
               ),
             ),
             if (loading)
               // The amount beside it already reads "Loading".
-              ExcludeSemantics(
-                child: Skeletonizer(enabled: true, child: Text('\$0.00', style: _fiatStyle)),
-              )
+              ExcludeSemantics(child: LoadingBar('\$0.00', style: _fiatStyle))
             else if (fiat != null && !fiatRate.isDisabled)
               BalanceText.split(formatFiat(fiat, fiatRate.fiatCurrency), style: _fiatStyle),
           ],

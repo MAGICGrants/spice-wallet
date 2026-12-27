@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import 'package:spice_wallet/app_version.dart';
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/models/fiat_rate_model.dart';
@@ -51,24 +51,8 @@ class DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<DesktopShell> {
   // Expansion of the Home group's chain list. Static so it survives the fresh
-  // shell mounted on each navigation (like the cached version string).
+  // shell mounted on each navigation.
   static bool _homeExpanded = true;
-
-  // Cached across shells: each nav click mounts a fresh shell, and a per-instance
-  // reload would blank the version line for a frame (a flicker) every time.
-  static String _cachedVersion = '';
-  String _version = _cachedVersion;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_cachedVersion.isEmpty) {
-      PackageInfo.fromPlatform().then((info) {
-        _cachedVersion = 'v${info.version} · build ${info.buildNumber}';
-        if (mounted) setState(() => _version = _cachedVersion);
-      });
-    }
-  }
 
   void _go(String route) {
     if (ModalRoute.of(context)?.settings.name == route) return;
@@ -244,19 +228,18 @@ class _DesktopShellState extends State<DesktopShell> {
                 externalDisconnected: i18n.shared.homeTorExternalDisconnected,
               ),
             ),
-            if (_version.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 14, top: 1),
-                child: Text(
-                  'Spice Wallet $_version',
-                  style: TextStyle(
-                    fontFamily: 'Ubuntu Mono',
-                    fontSize: 10.5,
-                    height: 1.5,
-                    color: BrandColors.inkFaint,
-                  ),
+            Padding(
+              padding: const EdgeInsets.only(left: 14, top: 1),
+              child: Text(
+                'Spice Wallet v$appVersion · build $appBuildNumber',
+                style: TextStyle(
+                  fontFamily: 'Ubuntu Mono',
+                  fontSize: 10.5,
+                  height: 1.5,
+                  color: BrandColors.inkFaint,
                 ),
               ),
+            ),
           ],
         ),
       ),

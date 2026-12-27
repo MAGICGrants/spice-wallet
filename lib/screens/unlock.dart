@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
+import 'package:spice_wallet/app_version.dart';
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/util/platform.dart';
@@ -43,19 +43,6 @@ class _UnlockScreenState extends State<UnlockScreen> {
   // The device could not confirm its owner (a lockout, say): the recovery
   // phrase is offered as the way in instead.
   bool _offerRecoveryPhrase = false;
-  String _version = '';
-
-  @override
-  void initState() {
-    super.initState();
-    if (isDesktopOS) {
-      PackageInfo.fromPlatform().then((info) {
-        if (mounted) {
-          setState(() => _version = 'Spice Wallet v${info.version} · build ${info.buildNumber}');
-        }
-      });
-    }
-  }
 
   @override
   void didChangeDependencies() {
@@ -181,7 +168,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
       // Password entry on a desktop OS. Everywhere else, the iOS build on a Mac
       // included, the password is in the keystore behind the device auth.
       isDesktop: typesWalletPassword,
-      version: _version.isEmpty ? null : _version,
+      version: isDesktopOS ? 'Spice Wallet v$appVersion · build $appBuildNumber' : null,
       passwordController: _passwordController,
       obscure: _obscure,
       onToggleObscure: () => setState(() => _obscure = !_obscure),

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:spice_wallet/app_version.dart';
 import 'package:spice_wallet/util/logging.dart';
 import 'package:spice_wallet/util/platform.dart';
 import 'package:provider/provider.dart';
@@ -67,23 +67,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Toggles animate only after the stored values have loaded, so they don't
   // slide from off→on when the screen first appears.
   var _animateToggles = false;
-  String _appVersion = '';
-  String _buildNumber = '';
 
   @override
   void initState() {
     super.initState();
     _loadPreferences();
-    _loadPackageInfo();
-  }
-
-  void _loadPackageInfo() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    if (!mounted) return;
-    setState(() {
-      _appVersion = packageInfo.version;
-      _buildNumber = packageInfo.buildNumber;
-    });
   }
 
   void _loadPreferences() async {
@@ -561,7 +549,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final versionFooter = Center(
       child: Text(
-        'Spice Wallet v$_appVersion (build $_buildNumber)',
+        'Spice Wallet v$appVersion (build $appBuildNumber)',
         style: BrandText.caption.copyWith(color: BrandColors.inkFaint),
       ),
     );

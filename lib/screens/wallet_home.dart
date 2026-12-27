@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
@@ -20,6 +19,7 @@ import 'package:spice_wallet/screens/verify_seed.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
 import 'package:spice_wallet/widgets/connection_status_indicator.dart';
 import 'package:spice_wallet/widgets/home_labels.dart';
+import 'package:spice_wallet/widgets/loading_bar.dart';
 import 'package:spice_wallet/widgets/open_alias_sheet.dart';
 import 'package:spice_wallet/widgets/tor_settings_sheet.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
@@ -418,7 +418,7 @@ class _CoinCard extends StatelessWidget {
         child: Semantics(
           label: i18n.shared.a11yLoading,
           excludeSemantics: true,
-          child: Skeletonizer(child: Text('0.000000', style: _cardBalanceStyle)),
+          child: LoadingBar('0.000000', style: _cardBalanceStyle),
         ),
       );
     }
