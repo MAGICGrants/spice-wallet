@@ -13,8 +13,7 @@ analyzer:
   exclude:
     # Vendored cargokit build tooling (its own package); not our code.
     - plugins/**/cargokit/**
-    # The monero_c submodule, which the app consumes through pub; not linted here.
-    - monero_c/**
+    # Build output and platform code, not linted here.
     - build/**
     - android/**
     - ios/**
@@ -22,6 +21,12 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+  errors:
+    # Flutter 3.50 deprecates its own Material library, so every file that
+    # imports it. Until the move to package:material_ui (with wallet-core, and
+    # once the plugins that read the theme have made it), this would be one
+    # notice per screen and hide the rest. Look at it when bumping Flutter.
+    deprecated_member_use: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the

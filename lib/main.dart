@@ -417,7 +417,9 @@ class _RootAppState extends State<_RootApp>
           // Brand-tone skeletons (the default grey clashes with the scheme); the
           // token resolves to the current theme.
           child: SkeletonizerConfig(
-            data: SkeletonizerConfigData(effect: SoldColorEffect(color: BrandColors.surfaceMuted)),
+            data: SkeletonizerConfigData(
+              effectResolver: (_) => SolidColorEffect(color: BrandColors.surfaceMuted),
+            ),
             // Desktop: Cmd+[ / Alt+Left goes back a screen.
             child: DesktopBackShortcut(
               navigatorKey: _navigatorKey,

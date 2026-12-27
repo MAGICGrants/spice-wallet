@@ -7,19 +7,22 @@
 # Also usable by the upstream release CI (pass the flutter SDK path as $2).
 #
 # What it does (all deterministic):
-#   - builds monero_c at a FIXED path (/tmp/monero_c) so openssl's baked prefix matches
-#   - pins the git-am committer date (Monero version hash) via GIT_COMMITTER_DATE
-#   - builds the Flutter app at a FIXED path (/tmp/spice) so AOT/tor/zxing don't
-#     bake the build dir in; copies the APK back for fdroid's output:
+#   - builds the Flutter app at a FIXED path (/tmp/spice), with a fixed cargo
+#     home (/tmp/spice-cargo) and pub cache (/tmp/spice/.pub-cache), so the
+#     paths AOT, Tor, zxing and the Rust libraries record match release.yml's
+#   - builds the Rust libraries (wallet_monero_oxide, the Monero wallet library,
+#     and wallet_openalias) through cargokit with the rust-toolchain.toml
+#     toolchain and their committed Cargo.lock (scripts/pin-rust-toolchain.sh)
+#   - copies the APK back for fdroid's output:
 #
 set -euo pipefail
 
 ABI="${1:?usage: fdroid-build.sh <abi> <flutter-sdk-path>}"
 FLUTTER="${2:?flutter SDK path (\$\$flutter\$\$)}"
 case "$ABI" in
-  armeabi-v7a) ARCH=armv7a-linux-androideabi; PLATFORM=android-arm;   RUST=armv7-linux-androideabi ;;
-  arm64-v8a)   ARCH=aarch64-linux-android;    PLATFORM=android-arm64; RUST=aarch64-linux-android ;;
-  x86_64)      ARCH=x86_64-linux-android;     PLATFORM=android-x64;   RUST=x86_64-linux-android ;;
+  armeabi-v7a) PLATFORM=android-arm;   RUST=armv7-linux-androideabi ;;
+  arm64-v8a)   PLATFORM=android-arm64; RUST=aarch64-linux-android ;;
+  x86_64)      PLATFORM=android-x64;   RUST=x86_64-linux-android ;;
   *) echo "unknown abi: $ABI" >&2; exit 2 ;;
 esac
 
@@ -38,17 +41,11 @@ git config --global user.email 'info@magicgrants.org'
 git -C "$FLUTTER" checkout -f "$FLUTTER_VERSION"
 "$FLUTTER/bin/flutter" config --no-analytics
 
-# 1) monero_c .so at a FIXED path — shared with CI so the committed .so matches this rebuild.
-bash scripts/build-moneroc.sh "$ARCH"
-
-# 2) Flutter app at a FIXED path (AOT/tor/zxing bake the build dir -> must be identical).
+# 1) Flutter app at a FIXED path (AOT, Tor, zxing and the Rust libraries record
+#    the build dir, so it must be identical).
 rm -rf /tmp/spice
 cp -a "$REPO" /tmp/spice
 rm -rf /tmp/spice/build /tmp/spice/.dart_tool
-mkdir -p "/tmp/spice/android/app/src/main/jniLibs/$ABI"
-cp "/tmp/monero_c/monero_libwallet2_api_c/build/$ARCH/libwallet2_api_c.so" \
-   "/tmp/spice/android/app/src/main/jniLibs/$ABI/libmonero_libwallet2_api_c.so"
-rm -rf /tmp/monero_c
 cd /tmp/spice
 export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
 RUST_TOOLCHAIN=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml | head -1)
@@ -66,7 +63,7 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
 bash scripts/pin-rust-toolchain.sh
 "$FLUTTER/bin/flutter" build apk --dart-define=DEMO_MODE=true --release --split-per-abi --target-platform="$PLATFORM"
 
-# 3) Hand the APK to the builddir where fdroid's output: expects it.
+# 2) Hand the APK to the builddir where fdroid's output: expects it.
 mkdir -p "$REPO/build/app/outputs/flutter-apk"
 cp "/tmp/spice/build/app/outputs/flutter-apk/app-$ABI-release.apk" \
    "$REPO/build/app/outputs/flutter-apk/app-$ABI-release.apk"

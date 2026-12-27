@@ -31,8 +31,11 @@ navigation, branding, and app-support glue.
   - `WalletAppConfig.spice` — file names (`mywallet_<coin>`) and `xmr_`-prefixed
     pref keys. **Neither app migrates on-disk state.**
   - `CryptoWallet.aliasResolver` → `resolveOpenAlias`
+  - `newMoneroWallet()` → `MoneroWallet` on wallet_monero_oxide's
+    `OxideMoneroBackend` (Rust, on monero-oxide); every Monero wallet the app
+    makes comes from it
   - `WalletManager.closeOrphanedWallets` → wallet_monero's
-    `closeOrphanedMoneroWallets`
+    `closeOrphanedMoneroWallets`, on the same backend
   - `WalletManager.passwordGuard` → wallet_fhse's `FhseWalletGuard` (security
     keys), where the platform supports them
   - `BackgroundSync.install` → wallet_background's view-only background runs

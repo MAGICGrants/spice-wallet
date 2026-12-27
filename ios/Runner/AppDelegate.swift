@@ -39,7 +39,7 @@ import workmanager_apple
     // clearnet wallets — a Tor bootstrap or node scan can't finish in the window.
     WorkmanagerPlugin.registerPeriodicTask(
       withIdentifier: "\(bundleId).refresh",
-      frequency: NSNumber(value: 15 * 60)
+      earliestBeginInSeconds: NSNumber(value: 15 * 60)
     )
 
     // Longer run, only while charging and idle — room for Tor to bootstrap first.
@@ -72,6 +72,12 @@ import workmanager_apple
         binaryMessenger: messenger
       )
       channel.setMethodCallHandler { call, reply in
+        // After a seed was pasted from the clipboard.
+        if call.method == "clear" {
+          UIPasteboard.general.items = []
+          reply(nil)
+          return
+        }
         guard call.method == "copySensitive" else {
           reply(FlutterMethodNotImplemented)
           return
