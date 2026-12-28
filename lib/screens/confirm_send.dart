@@ -55,10 +55,14 @@ enum ConfirmSendResult { sent, unresolved, cancelled }
 /// delegates to the shared [shared.showConfirmSendSheet] with `onConfirm` =
 /// Spice's own `commitTx`. On an unresolved broadcast the confirm sheet closes
 /// and a warning sheet is shown instead.
+///
+/// [onSending] is called when the payment goes out, for the form underneath to
+/// take no other until this returns.
 Future<ConfirmSendResult> showConfirmSendSheet(
   BuildContext context,
-  ConfirmSendScreenArgs args,
-) async {
+  ConfirmSendScreenArgs args, {
+  VoidCallback? onSending,
+}) async {
   final i18n = AppLocalizations.of(context)!;
   final manager = Provider.of<WalletManager>(context, listen: false);
   final fiatRate = Provider.of<FiatRateModel>(context, listen: false);
@@ -145,12 +149,15 @@ Future<ConfirmSendResult> showConfirmSendSheet(
         : null,
     highFeeToken: _highFeeToken,
     highFeePercent: showHighFeeWarning ? '${(feeRatio * 100).round()}%' : null,
-    onConfirm: () => _commitTx(
-      context,
-      args,
-      onUnresolved: () => unresolved = true,
-      onConnectionFailed: () => connectionFailed = true,
-    ),
+    onConfirm: () {
+      onSending?.call();
+      return _commitTx(
+        context,
+        args,
+        onUnresolved: () => unresolved = true,
+        onConnectionFailed: () => connectionFailed = true,
+      );
+    },
   );
 
   if (unresolved) {

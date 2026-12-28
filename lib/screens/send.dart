@@ -668,6 +668,9 @@ class _SendScreenState extends State<SendScreen> {
                 ? _amount.fiatMinorUnits
                 : null,
           ),
+          onSending: () {
+            if (mounted) setState(() => _isLoading = true);
+          },
         );
         if (result == ConfirmSendResult.sent) {
           // The send went through: ask for a store review on a later launch.
