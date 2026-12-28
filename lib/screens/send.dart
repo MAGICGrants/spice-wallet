@@ -1433,7 +1433,7 @@ class _SendScreenState extends State<SendScreen> {
                       excluding: fiat == null,
                       child: Text(
                         fiat != null
-                            ? '${quote!.currency.symbol}${NumberFormat('#,##0').format(fiat)}'
+                            ? '${quote!.currency.symbol}${userNumber(NumberFormat('0').format(fiat))}'
                             : '—',
                         style: TextStyle(
                           fontFamily: 'Ubuntu Mono',
@@ -1563,7 +1563,7 @@ class _SendScreenState extends State<SendScreen> {
         : null;
     final feeStr = builtTx != null
         ? formatExactAmount(feeUnits, wallet.feeBaseUnitDecimals, symbol: wallet.feeCoinSymbol)
-        : '~${fee.toStringAsFixed(5)} ${wallet.feeCoinSymbol}';
+        : '~${userNumber(fee.toStringAsFixed(5))} ${wallet.feeCoinSymbol}';
     final feeFiat = (quote != null && !wallet.feeIsForeign)
         ? ' · ${formatFiat(fee * quote.rate, quote.currency)}'
         : '';

@@ -29,7 +29,8 @@ import 'package:wallet_backup_platform/backup_ui.dart' show BackupLocalizations;
 import 'package:wallet_fhse/security_keys_ui.dart'
     show AppLockTile, DesktopAutoLockTile, FhseLocalizations, SecurityKeysState, securityKeysState;
 import 'package:wallet_fhse/wallet_fhse.dart' show SecurityKeyService;
-import 'package:wallet_infra/wallet_infra.dart' show SyncFrequency, loadSyncFrequency;
+import 'package:wallet_infra/wallet_infra.dart'
+    show NumberSeparators, SyncFrequency, loadSyncFrequency;
 
 /// Desktop: settings as a wide centered modal (opened from the sidebar); mobile
 /// keeps the full-screen tab.
@@ -317,6 +318,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showNumberSeparators() => showNumberSeparatorsSheet(
+    context,
+    strings: AppLocalizations.of(context)!.shared,
+    currency: context.read<FiatRateModel>().fiatCurrency,
+  );
+
   void _showOpenAliasSettings() async {
     final changed = await showOpenAliasSheet(context);
     if (changed == true) {
@@ -420,6 +427,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: trimDecimalsValue(i18n.shared, fiatRate.trimDecimals, fiatRate.fiatCurrency),
               onTap: _showTrimDecimals,
             ),
+          SettingsNavTile(
+            title: i18n.shared.numberSeparatorsLabel,
+            value: numberSeparatorsValue(NumberSeparators.current),
+            onTap: _showNumberSeparators,
+          ),
         ],
       ),
       SettingsGroup(
