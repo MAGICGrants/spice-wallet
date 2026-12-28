@@ -51,7 +51,7 @@ class DesktopCoinHomeView extends StatelessWidget {
     final hasTokens = assets.length > 1;
     final configured = wallet.connectionAddress.isNotEmpty;
     final totalFiat = aggregateUnlockedFiat(manager, wallet, fiatRate.rateFor);
-    final notice = lwsApprovalNotice(i18n, wallet);
+    final notice = coinNotices(i18n, manager, wallet);
     // This chain's own payments on their way in and balance chart: the chain
     // coin (paying its tokens' gas) and each token as a line of its own.
     final tokens = assets.where((a) => a != wallet).toList();

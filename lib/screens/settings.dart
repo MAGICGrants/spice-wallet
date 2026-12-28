@@ -275,7 +275,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Tears down background sync *before* the files go, so the foreground
     // service's isolate can't keep syncing (and rewriting) a deleted wallet.
     // The order lives in wallet-core so both apps cannot drift on it.
-    await stopSyncAndDeleteWallets(manager);
+    try {
+      await stopSyncAndDeleteWallets(manager);
+    } catch (e) {
+      // Only when nothing was deleted: the app could not write that it began.
+      log(LogLevel.error, 'Deleting the wallet failed: $e');
+      if (mounted) showBrandToast(context, AppLocalizations.of(context)!.shared.unknownError);
+      return;
+    }
     if (mounted) {
       Navigator.pushNamedAndRemoveUntil(context, '/welcome', (Route<dynamic> route) => false);
     }

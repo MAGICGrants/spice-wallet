@@ -22,7 +22,15 @@ class CreateWalletPasswordArgs {
   /// A restore from an existing seed, as opposed to a new wallet: afterwards
   /// the metadata backup reports what it found, or offers a backup file.
   final bool restored;
-  const CreateWalletPasswordArgs({required this.seed, required this.from, required this.restored});
+
+  /// Over a wallet that does not open, whose files are kept aside.
+  final bool startOver;
+  const CreateWalletPasswordArgs({
+    required this.seed,
+    required this.from,
+    required this.restored,
+    this.startOver = false,
+  });
 }
 
 class CreateWalletPasswordScreen extends StatefulWidget {
@@ -57,7 +65,12 @@ class _CreateWalletPasswordScreenState extends State<CreateWalletPasswordScreen>
     final manager = Provider.of<WalletManager>(context, listen: false);
     manager.setWalletPassword(password);
     try {
-      await manager.restoreAll(seed: args.seed, from: args.from, freshSeed: !args.restored);
+      await manager.restoreAll(
+        seed: args.seed,
+        from: args.from,
+        freshSeed: !args.restored,
+        startOver: args.startOver,
+      );
     } catch (error) {
       log(LogLevel.error, error.toString());
       if (mounted) {

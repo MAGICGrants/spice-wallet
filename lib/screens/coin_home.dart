@@ -120,7 +120,7 @@ class _CoinHomeScreenState extends State<CoinHomeScreen> {
     final assets = chainAssets(walletManager, wallet);
     final hasTokens = assets.length > 1;
     final totalFiat = aggregateUnlockedFiat(walletManager, wallet, fiatRate.rateFor);
-    final notice = lwsApprovalNotice(i18n, wallet);
+    final notice = coinNotices(i18n, walletManager, wallet);
 
     return Scaffold(
       backgroundColor: BrandColors.paper,

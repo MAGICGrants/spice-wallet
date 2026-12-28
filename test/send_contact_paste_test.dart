@@ -129,7 +129,7 @@ void main() {
     backend = FakeMoneroBackend()
       ..addressValidator = ((a, _) => a.length == 95 && a.startsWith('4'));
     final monero = MoneroWallet(backend: backend);
-    backend.existingWalletPaths.add(await monero.walletPathForType('lws'));
+    backend.existingWalletPaths.add(await monero.resolveWalletPath());
     await monero.openExisting(password: 'pw');
     // 10 XMR spendable, so the form can be submitted.
     // ignore: invalid_use_of_protected_member

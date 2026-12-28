@@ -43,6 +43,7 @@ import 'package:wallet_ui/wallet_ui.dart'
         PrivacyPolicyScreen,
         RefusedRoute,
         RouteLinkBlocker,
+        StartupErrorView,
         TermsOfServiceScreen,
         WalletAppServices,
         WalletUiLocalizations,
@@ -266,7 +267,8 @@ class _RootAppState extends State<_RootApp>
   Future<void> _bootstrap() async {
     try {
       final manager = context.read<WalletManager>();
-      final walletExists = await manager.hasAnyExistingWallet();
+      // Finishes what a delete or a restore cut short left first.
+      final walletExists = await manager.startUp();
 
       unawaited(manager.loadPreferences());
 
@@ -285,8 +287,13 @@ class _RootAppState extends State<_RootApp>
     } catch (e) {
       log(LogLevel.error, 'App bootstrap failed: $e');
       if (!mounted) return;
-      startWalletServices(walletExists: false);
-      _navigatorKey.currentState?.pushReplacementNamed('/welcome');
+      // Not the welcome screen: whether there is a wallet is exactly what could
+      // not be found out, and a new one must not be offered over it.
+      unawaited(
+        _navigatorKey.currentState?.pushReplacement(
+          _NoTransitionPageRoute<void>(builder: (_) => StartupErrorView(onRetry: _bootstrap)),
+        ),
+      );
     }
   }
 
@@ -411,8 +418,11 @@ class _RootAppState extends State<_RootApp>
         // App Lock's cover above the navigator; on a desktop OS, input
         // anywhere counts as use for "Lock after".
         return buildAppLock(
-          cover: (_) =>
-              UnlockScreen(onUnlocked: hideAppLockCover, onKeyNeeded: appLockCoverNeedsKey),
+          cover: (_) => UnlockScreen(
+            onUnlocked: hideAppLockCover,
+            onKeyNeeded: appLockCoverNeedsKey,
+            onCannotOpen: appLockCoverCannotOpen,
+          ),
           // Desktop: Cmd+[ / Alt+Left goes back a screen.
           child: DesktopBackShortcut(
             navigatorKey: _navigatorKey,

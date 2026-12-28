@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import 'package:spice_wallet/app_version.dart' show appVersion;
 import 'package:spice_wallet/periodic_tasks.dart' show backgroundDispatcher;
 import 'package:spice_wallet/services/foreground_sync_service.dart' show foregroundSyncCallback;
 import 'package:spice_wallet/services/notifications_service.dart';
@@ -192,4 +193,5 @@ const int moneroNetworkType = int.fromEnvironment('MONERO_NETWORK');
 MoneroWallet newMoneroWallet() => MoneroWallet(
   backend: const OxideMoneroBackend(),
   networkTypeOverride: moneroNetworkType == 0 ? null : moneroNetworkType,
+  appVersion: appVersion,
 );

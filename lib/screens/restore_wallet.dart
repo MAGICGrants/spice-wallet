@@ -93,6 +93,7 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
         '/create_wallet_password',
         arguments: CreateWalletPasswordArgs(
           restored: true,
+          startOver: StartOver.of(context),
           seed: Bip39Seed(mnemonic),
           from: RestorePoint.date(_restoreDate ?? DateTime(2014, 4, 18)),
         ),
@@ -102,12 +103,17 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
 
     final i18n = AppLocalizations.of(context)!;
     final manager = Provider.of<WalletManager>(context, listen: false);
+    final startOver = StartOver.of(context);
     setState(() => _isLoading = true);
 
     try {
+      // From the unlock screen there may be none: that can be why the wallet
+      // does not open.
+      if (!manager.hasPassword) manager.useGeneratedPassword();
       await manager.restoreAll(
         seed: Bip39Seed(mnemonic),
         from: RestorePoint.date(_restoreDate ?? DateTime(2014, 4, 18)),
+        startOver: startOver,
       );
     } catch (error) {
       log(LogLevel.error, error.toString());
