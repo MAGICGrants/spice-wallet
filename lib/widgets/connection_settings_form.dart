@@ -102,7 +102,7 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
 
     final options = _isExplorer ? const <String>[] : wallet.connectionTypeOptions;
 
-    final useTor = conn.useTor && TorSettingsService.sharedInstance.torMode != TorMode.disabled;
+    final useTor = _startsWithTor(conn);
     final type = options.contains(conn.connectionType)
         ? conn.connectionType
         : (options.isNotEmpty ? options.first : '');
@@ -116,9 +116,19 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
     });
     widget.onConnectionTypeChanged?.call(_connectionType);
 
-    if (conn.useTor && TorSettingsService.sharedInstance.torMode == TorMode.builtIn) {
-      _pollTorStatus();
-    }
+    _watchTorStart();
+  }
+
+  /// "Use Tor" as saved, or on for a server not set up yet when Tor is.
+  bool _startsWithTor(WalletConnectionDetails saved) => startsWithTor(
+    savedAddress: saved.address,
+    savedUseTor: saved.useTor,
+    torMode: TorSettingsService.sharedInstance.torMode,
+  );
+
+  /// Follows the built-in Tor while it starts, for a connection that uses it.
+  void _watchTorStart() {
+    if (_useTor && TorSettingsService.sharedInstance.torMode == TorMode.builtIn) _pollTorStatus();
   }
 
   Future<void> _scanQrCode() async {
@@ -239,7 +249,7 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
     // The user may have tapped another type while this was in flight.
     if (!mounted || _connectionType != type) return;
 
-    final useTor = conn.useTor && TorSettingsService.sharedInstance.torMode != TorMode.disabled;
+    final useTor = _startsWithTor(conn);
     setState(() {
       _addressController.text = conn.address;
       _customProxyPortController.text = conn.proxyPort;
@@ -249,6 +259,7 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
       _connectionSuccess = false;
       _errorMessage = null;
     });
+    _watchTorStart();
   }
 
   String _connectionTypeLabel(AppLocalizations i18n, String type) {
@@ -415,24 +426,24 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
     }
 
     final manager = Provider.of<WalletManager>(context, listen: false);
-    final wallet = manager.getWallet(widget.coinSymbol);
-    if (wallet == null) return;
+    if (manager.getWallet(widget.coinSymbol) == null) return;
 
+    // Through the manager: the chain's tokens use the same server and explorer.
     if (_isExplorer) {
-      wallet.setExplorerConnection(
+      await manager.saveExplorerConnection(
+        widget.coinSymbol,
         address: daemonAddress,
         proxyPort: proxyAddress,
         useTor: _useTor,
       );
-      await wallet.persistExplorerConnection();
     } else {
-      wallet.setConnection(
+      await manager.saveConnection(
+        widget.coinSymbol,
         address: daemonAddress,
         proxyPort: proxyAddress,
         useTor: _useTor,
         connectionType: _connectionType,
       );
-      await wallet.persistCurrentConnection();
     }
     await widget.onBeforeSave?.call();
 

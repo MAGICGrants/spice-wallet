@@ -13,9 +13,11 @@ import 'package:spice_wallet/screens/coin_home.dart';
 import 'package:spice_wallet/screens/connection_setup.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/screens/desktop/home_view.dart';
+import 'package:spice_wallet/screens/explorer_setup.dart';
 import 'package:spice_wallet/screens/receive.dart';
 import 'package:spice_wallet/screens/send.dart';
 import 'package:spice_wallet/screens/verify_seed.dart';
+import 'package:spice_wallet/services/tor_settings_service.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
 import 'package:spice_wallet/widgets/connection_status_indicator.dart';
 import 'package:spice_wallet/widgets/home_labels.dart';
@@ -36,7 +38,7 @@ class WalletHomeScreen extends StatefulWidget {
 }
 
 class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBindingObserver {
-  late final SecurityChecklist _checklist = appSecurityChecklist();
+  late final SecurityChecklist _checklist = appSecurityChecklist(context);
 
   @override
   void initState() {
@@ -93,11 +95,26 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBinding
     unawaited(manager.bootstrap());
   }
 
+  /// Tor itself while it is off, and once it is on the first server or explorer
+  /// that is still reached without it: each has its own switch.
+  Future<void> _openTorStep() async {
+    final wallets = context.read<WalletManager>().allWallets;
+    final server = wallets.where((w) => w.serverSkipsTor).firstOrNull;
+    final explorer = wallets.where((w) => w.explorerSkipsTor).firstOrNull;
+    if (TorSettingsService.sharedInstance.torMode == TorMode.disabled) {
+      await showTorSettingsSheet(context);
+    } else if (server != null) {
+      await openConnectionSetup(context, coinSymbol: chainSymbolOf(server));
+    } else if (explorer != null) {
+      await openExplorerSetup(context, coinSymbol: chainSymbolOf(explorer));
+    }
+  }
+
   Future<void> _openStep(SecurityStep step) => switch (step) {
     SecurityStep.verifySeed =>
       isDesktop ? showVerifySeedSheet(context) : Navigator.pushNamed(context, '/verify_seed'),
     SecurityStep.autoBackup => Navigator.pushNamed(context, '/metadata_backup'),
-    SecurityStep.tor => showTorSettingsSheet(context),
+    SecurityStep.tor => _openTorStep(),
     SecurityStep.privateLookups => showPrivateLookupSheets(context),
     SecurityStep.securityKeys => Navigator.pushNamed(context, '/advanced_security'),
   };

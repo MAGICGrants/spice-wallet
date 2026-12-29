@@ -37,26 +37,14 @@ List<Widget> coinSettingsGroups(BuildContext context, CryptoWallet wallet) {
           title: i18n.settingsCoinConnectionSetup,
           value: connectionValue,
           valueMono: true,
-          onTap: () => isDesktop
-              ? showConnectionSetupSheet(context, coinSymbol: coinSymbol)
-              : Navigator.pushNamed(
-                  context,
-                  '/connection_setup',
-                  arguments: ConnectionSetupScreenArgs(coinSymbol: coinSymbol),
-                ),
+          onTap: () => openConnectionSetup(context, coinSymbol: coinSymbol),
         ),
         if (wallet.supportsExplorerUrl)
           SettingsNavTile(
             title: i18n.settingsCoinExplorer,
             value: explorerValue,
             valueMono: true,
-            onTap: () => isDesktop
-                ? showExplorerSetupSheet(context, coinSymbol: coinSymbol)
-                : Navigator.pushNamed(
-                    context,
-                    '/explorer_setup',
-                    arguments: ExplorerSetupScreenArgs(coinSymbol: coinSymbol),
-                  ),
+            onTap: () => openExplorerSetup(context, coinSymbol: coinSymbol),
           ),
       ],
     ),

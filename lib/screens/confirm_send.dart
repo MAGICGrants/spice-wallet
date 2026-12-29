@@ -47,8 +47,12 @@ const _highFeeThreshold = 0.10;
 /// Outcome of the confirm-send flow, so the caller can route and message each
 /// case distinctly. [unresolved] is a broadcast whose reply was lost: the tx is
 /// recorded and may be in the network, so it is terminal (route home) but must
-/// not read as a clean "Sent!".
-enum ConfirmSendResult { sent, unresolved, cancelled }
+/// not read as a clean "Sent!". After [buildAgain] the form stays, and what it
+/// had built is not to be used: the server said it refused this payment, which
+/// the next one has to exclude, or the wallet stopped it because of an earlier
+/// payment. [cancelled] is also a payment that never reached the server: nothing
+/// was sent, the user has been told, and the form can send what it has built.
+enum ConfirmSendResult { sent, unresolved, buildAgain, cancelled }
 
 /// Presents the "Confirm Send" review as the shared brand bottom sheet. Builds
 /// the display strings + high-fee flag from the wallet/tx + fiat rate, then
@@ -100,6 +104,11 @@ Future<ConfirmSendResult> showConfirmSendSheet(
   // Set when the commit comes back unresolved; the confirm sheet still closes
   // normally, and the warning sheet is shown afterwards.
   var unresolved = false;
+  // Set when the server said it refused the payment, on any try from this sheet,
+  // or the wallet would not send it. In the second case the sheet closes too, and
+  // the user is told why afterwards.
+  var buildAgain = false;
+  TxBuildFailure? stopped;
   // Set when the request never reached the server; the sheet closes (nothing was
   // sent) and the user lands back on the send form with the error toast shown.
   var connectionFailed = false;
@@ -155,6 +164,11 @@ Future<ConfirmSendResult> showConfirmSendSheet(
         context,
         args,
         onUnresolved: () => unresolved = true,
+        onRefused: () => buildAgain = true,
+        onStopped: (failure) {
+          buildAgain = true;
+          stopped = failure;
+        },
         onConnectionFailed: () => connectionFailed = true,
       );
     },
@@ -164,10 +178,14 @@ Future<ConfirmSendResult> showConfirmSendSheet(
     if (context.mounted) await _showUnresolvedSendSheet(context);
     return ConfirmSendResult.unresolved;
   }
+  if (stopped case final failure?) {
+    if (context.mounted) await shared.showTxBuildFailure(context, i18n.shared, failure);
+    return ConfirmSendResult.buildAgain;
+  }
   // Nothing was sent: the sheet is already closed, the toast is shown, and the
   // user stays on the send form to retry — not a success, so no navigation.
-  if (connectionFailed) return ConfirmSendResult.cancelled;
-  return committed == true ? ConfirmSendResult.sent : ConfirmSendResult.cancelled;
+  if (committed == true && !connectionFailed) return ConfirmSendResult.sent;
+  return buildAgain ? ConfirmSendResult.buildAgain : ConfirmSendResult.cancelled;
 }
 
 /// Commits the transaction. Surfaces its own errors as snackbars (matching the
@@ -181,6 +199,8 @@ Future<void> _commitTx(
   BuildContext context,
   ConfirmSendScreenArgs args, {
   required VoidCallback onUnresolved,
+  required VoidCallback onRefused,
+  required ValueChanged<TxBuildFailure> onStopped,
   required VoidCallback onConnectionFailed,
 }) async {
   final manager = Provider.of<WalletManager>(context, listen: false);
@@ -198,9 +218,17 @@ Future<void> _commitTx(
       onUnresolved();
       return;
     }
-    // Rejected: nothing moved, so keep the sheet open to adjust and retry.
+    // Rejected, by the server's word: keep the sheet open to retry, which sends
+    // the same bytes and so cannot pay twice.
+    onRefused();
     if (context.mounted) shared.showBrandToast(context, i18n.shared.unknownError);
     rethrow;
+  } on TxBuildFailure catch (failure) {
+    // Not sent, because of an earlier payment. Close the sheet (return normally)
+    // and let the caller say what became of that one. Then the form builds this
+    // one again, for the user to confirm if they still want it.
+    onStopped(failure);
+    return;
   } on RequestNotSentException {
     // Never reached the server (no connection / Tor circuit): nothing was sent.
     // Close the sheet and return to the form rather than leave it open.

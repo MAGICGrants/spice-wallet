@@ -481,7 +481,8 @@ class _SendScreenState extends State<SendScreen> {
           return null;
         }
 
-        if (i == maxRetries - 1) {
+        // One that the user has to read about first fails as often as it is tried.
+        if (i == maxRetries - 1 || isAboutRefusedPayment(error)) {
           rethrow;
         }
       }
@@ -579,6 +580,7 @@ class _SendScreenState extends State<SendScreen> {
         });
         _feeRevision.value++;
 
+        // What the user has to read before they pay again comes when they send.
         showBrandToast(context, i18n.shared.sendFailedToGetFeesError);
       }
     }
@@ -672,6 +674,12 @@ class _SendScreenState extends State<SendScreen> {
             if (mounted) setState(() => _isLoading = true);
           },
         );
+        if (result == ConfirmSendResult.buildAgain && mounted) {
+          // What was built before a refusal need not exclude the payment that was
+          // refused, and the wallet would not send it; what is built now does.
+          _lastFeeFetchKey = '';
+          unawaited(_calculateFeesIfValid());
+        }
         if (result == ConfirmSendResult.sent) {
           // The send went through: ask for a store review on a later launch.
           unawaited(StoreReview.markEligible());
@@ -709,7 +717,17 @@ class _SendScreenState extends State<SendScreen> {
           });
         }
       } else {
-        showBrandToast(context, i18n.shared.txBuildFailureMessage(error));
+        setState(() {
+          _isLoading = false;
+        });
+        await showTxBuildFailure(context, i18n.shared, error);
+        if (!mounted) return;
+        if (isAboutRefusedPayment(error)) {
+          // Read now, so the wallet can build again; the fees as well, which Max
+          // has from builds that stopped too.
+          _lastFeeFetchKey = '';
+          unawaited(_calculateFeesIfValid());
+        }
       }
     }
 

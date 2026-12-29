@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
+import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/widgets/connection_settings_form.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
@@ -16,8 +17,8 @@ class ExplorerSetupScreenArgs {
 }
 
 /// Desktop: explorer setup as a modal (opened from the coin-settings modal).
-void showExplorerSetupSheet(BuildContext context, {required String coinSymbol}) {
-  showBrandSheet<void>(
+Future<void> showExplorerSetupSheet(BuildContext context, {required String coinSymbol}) {
+  return showBrandSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => ConstrainedBox(
@@ -26,6 +27,16 @@ void showExplorerSetupSheet(BuildContext context, {required String coinSymbol}) 
     ),
   );
 }
+
+/// Explorer setup: the modal on desktop, else the screen. Completes once the
+/// user is back.
+Future<void> openExplorerSetup(BuildContext context, {required String coinSymbol}) => isDesktop
+    ? showExplorerSetupSheet(context, coinSymbol: coinSymbol)
+    : Navigator.pushNamed(
+        context,
+        '/explorer_setup',
+        arguments: ExplorerSetupScreenArgs(coinSymbol: coinSymbol),
+      );
 
 /// Sets up the optional Blockscout explorer (its own server, Tor/SSL, and
 /// test) — separate from the node connection. Used for transaction history.
@@ -53,8 +64,10 @@ class ExplorerSetupScreen extends StatelessWidget {
 
     void onRemove() {
       // Disable the explorer: clear its config, fall back to local history.
-      wallet?.setExplorerConnection(address: '', proxyPort: '', useTor: false);
-      unawaited(wallet?.persistExplorerConnection());
+      // For the chain's tokens too, before anything else runs.
+      unawaited(
+        manager.saveExplorerConnection(coinSymbol, address: '', proxyPort: '', useTor: false),
+      );
       unawaited(wallet?.loadTxHistory());
       // Captured before the pop: this context is defunct afterward.
       final toast = BrandToast.of(context);
