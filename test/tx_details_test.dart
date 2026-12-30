@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:wallet_domain/wallet_domain.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
+import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/widgets/tx_details.dart';
 
 /// Guards that every value row in the tx-details popup is copyable and confirms
@@ -59,8 +60,13 @@ void main() {
     List<AddressLabel> labels = const [],
   }) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => AddressLabelModel(read: () async => labels, write: (_) async {}),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+            create: (_) => AddressLabelModel(read: () async => labels, write: (_) async {}),
+          ),
+          ChangeNotifierProvider(create: (_) => FiatRateModel()),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

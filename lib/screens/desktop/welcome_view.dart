@@ -48,7 +48,7 @@ class DesktopWelcomeView extends StatelessWidget {
                     appName,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: 'Ubuntu',
+                      fontFamily: BrandFonts.text,
                       fontSize: 34,
                       height: 1.15,
                       fontWeight: FontWeight.w700,
@@ -62,7 +62,7 @@ class DesktopWelcomeView extends StatelessWidget {
                   description,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Ubuntu',
+                    fontFamily: BrandFonts.text,
                     fontSize: 15,
                     height: 1.65,
                     color: BrandColors.inkMuted,
@@ -94,7 +94,7 @@ class _TermsLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = TextStyle(
-      fontFamily: 'Ubuntu',
+      fontFamily: BrandFonts.text,
       fontSize: 12,
       height: 1.6,
       color: BrandColors.inkFaint,

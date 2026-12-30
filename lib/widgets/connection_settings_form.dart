@@ -533,6 +533,8 @@ class _ConnectionSettingsFormState extends State<ConnectionSettingsForm> {
       canSave: canSave,
       onSave: _saveConnection,
       pinnedSave: widget.pinnedSave,
+      // As the title above it on these pages.
+      sideMargin: 20,
     );
   }
 }

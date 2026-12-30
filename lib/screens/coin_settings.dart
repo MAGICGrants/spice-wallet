@@ -29,33 +29,35 @@ List<Widget> coinSettingsGroups(BuildContext context, CryptoWallet wallet) {
       ? wallet.explorerAddress
       : i18n.settingsCoinNotConfigured;
 
+  final hasKeys = coinSymbol == 'XMR';
+
   return [
     SettingsGroup(
-      label: i18n.settingsCoinConnectionSection,
+      // Monero has a second group, so this one needs a name there.
+      label: hasKeys ? i18n.settingsCoinConnectionSection : null,
+      icon: HeadingIcons.server,
       tiles: [
         SettingsNavTile(
           title: i18n.settingsCoinConnectionSetup,
           value: connectionValue,
-          valueMono: true,
           onTap: () => openConnectionSetup(context, coinSymbol: coinSymbol),
         ),
         if (wallet.supportsExplorerUrl)
           SettingsNavTile(
             title: i18n.settingsCoinExplorer,
             value: explorerValue,
-            valueMono: true,
             onTap: () => openExplorerSetup(context, coinSymbol: coinSymbol),
           ),
       ],
     ),
-    if (coinSymbol == 'XMR') ...[
+    if (hasKeys) ...[
       const SizedBox(height: 20),
       SettingsGroup(
         label: i18n.settingsCoinKeysSection,
+        icon: HeadingIcons.keys,
         tiles: [
-          SettingsLinkTile(
+          SettingsNavTile(
             title: i18n.shared.lwsKeysTitle,
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
             onTap: () =>
                 isDesktop ? showLwsKeysSheet(context) : Navigator.pushNamed(context, '/lws_keys'),
           ),

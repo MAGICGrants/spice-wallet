@@ -57,11 +57,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'Uma única frase de recuperação protege o acesso à sua carteira em todas as redes blockchain. Você quer criar uma nova carteira ou restaurar uma carteira existente?';
 
   @override
-  String get createWalletRestoreExistingDesc => 'Qualquer frase BIP39';
+  String get createWalletRestoreExistingDesc => 'Qualquer frase BIP39.';
 
   @override
   String get createWalletCreateNewDesc =>
-      'A Spice Wallet gera uma frase de recuperação BIP39 de 15 palavras';
+      'A Spice Wallet gera uma frase de recuperação BIP39 de 15 palavras.';
 
   @override
   String get generateSeedSubtitleCovered =>
@@ -70,9 +70,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get onboardingPasswordAcknowledge =>
       'Entendo que ninguém, incluindo a equipe da Spice Wallet, pode recuperar esta senha.';
-
-  @override
-  String get restoreWalletSubtitle => 'Qualquer frase BIP39, da Spice Wallet ou de outra carteira.';
 
   @override
   String get restoreScanDescription =>
@@ -88,10 +85,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get historyFilterAsset => 'Ativo';
 
   @override
-  String get historyFilterRecipient => 'Destinatário';
+  String get historyFilterRecipient => 'Endereço';
 
   @override
-  String get historyFilterRecipientAny => 'Qualquer Blockchain';
+  String get historyFilterRecipientAny => 'Qualquer Endereço';
 
   @override
   String get historyFilterRecipientInvalid => 'Endereço inválido para as blockchains suportadas';
@@ -204,7 +201,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Mostrar moedas testnet (ex.: Bitcoin Testnet) na lista de moedas.';
 
   @override
-  String get settingsThemeLightDesc => 'Papel quente, o padrão';
+  String get settingsThemeLightDesc => 'Papel quente, o padrão.';
 
   @override
   String get settingsSeedPhraseLabel => 'Frase de Recuperação';
@@ -220,16 +217,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get revealSeedHideButton => 'Ocultar e Voltar';
 
   @override
-  String get addressBookAddDescription => 'Um nome e ao menos um endereço para pagar essa pessoa.';
+  String get addressBookAddDescription => 'Um nome e endereços.';
 
   @override
-  String get addressBookEditDescription => 'Um nome e ao menos um endereço para pagar essa pessoa.';
+  String get addressBookEditDescription => 'Um nome e endereços.';
 
   @override
   String get addressBookAddressesLabel => 'Endereços';
-
-  @override
-  String get addressBookAddressesNoneYet => 'nenhum ainda';
 
   @override
   String get addressBookAtLeastOneAddressError => 'Informe pelo menos um endereço';
@@ -250,11 +244,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get sendIrreversibleNote =>
       'As transações são irreversíveis. Você pode conferir estes detalhes novamente na próxima etapa.';
-
-  @override
-  String sendAddressHint(String coin) {
-    return 'Endereço $coin';
-  }
 
   @override
   String sendPickContactSubtitle(String coin) {

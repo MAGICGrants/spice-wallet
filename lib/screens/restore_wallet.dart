@@ -1,12 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter_svg/flutter_svg.dart';
-
 import 'package:bip39/bip39.dart' as bip39;
 // ignore: implementation_imports — the BIP39 English wordlist for per-word checks.
 import 'package:bip39/src/wordlists/english.dart' show WORDLIST;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
@@ -60,7 +57,6 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
     final result = await showScanFromSheet(
       context: context,
       initial: _restoreDate,
-      chosen: _scanChosen,
       labels: ScanFromSheetLabels(
         title: i18n.shared.restoreScanTitle,
         description: i18n.restoreScanDescription,
@@ -127,7 +123,7 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
     manager.syncInBackground();
     if (mounted) {
       // Asks whether to import wallet data (payment details, address book).
-      scheduleImportWalletData(context);
+      scheduleImportWalletData(context, logo: onboardingLogo());
       Provider.of<FiatRateModel>(context, listen: false).startService(walletManager: manager);
       Navigator.pushNamedAndRemoveUntil(context, '/wallet_home', (route) => false);
     }
@@ -143,8 +139,8 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
       scanValue = i18n.shared.restoreWalletNotSet;
       scanStyle = BrandText.body.copyWith(color: BrandColors.inkFaint);
     } else if (_restoreDate != null) {
-      scanValue = DateFormat.yMMM(Localizations.localeOf(context).toString()).format(_restoreDate!);
-      scanStyle = BrandText.amount;
+      scanValue = formatMonth(_restoreDate!, locale: dateLocaleOf(context));
+      scanStyle = BrandText.body;
     } else {
       scanValue = i18n.shared.restoreScanFromStart;
       scanStyle = BrandText.body;
@@ -153,9 +149,10 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
     final view = RestoreWalletView(
       controller: _restoreWalletController,
       embedded: isDesktop,
+      stepCount: isDesktop ? null : 4,
+      stepIndex: isDesktop ? null : 3,
       labels: RestoreWalletLabels(
-        title: i18n.shared.restoreWalletTitle,
-        subtitle: i18n.restoreWalletSubtitle,
+        title: i18n.shared.restorePhraseTitle,
         seedLength: i18n.shared.restoreWalletSeedLength,
         paste: i18n.shared.restoreWalletPaste,
         restoreButton: i18n.shared.restoreWalletRestoreButton,
@@ -195,9 +192,8 @@ class _RestoreWalletScreenState extends State<RestoreWalletScreen> with SecureSc
     return ValueListenableBuilder<bool>(
       valueListenable: _restoreWalletController.canRestore,
       builder: (context, valid, _) => DesktopOnboardingScaffold(
-        logo: SvgPicture.asset('assets/spice-mark.svg', height: 52, excludeFromSemantics: true),
-        title: i18n.shared.restoreWalletTitle,
-        description: i18n.restoreWalletSubtitle,
+        logo: onboardingLogo(),
+        title: i18n.shared.restorePhraseTitle,
         step: 4,
         totalSteps: desktopOnboardingSteps,
         continueLabel: i18n.shared.restoreWalletRestoreButton,

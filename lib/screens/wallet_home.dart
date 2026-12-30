@@ -248,8 +248,8 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBinding
         onSwap: swap,
       ),
       incoming: incoming,
-      accounts: Column(
-        spacing: 10,
+      accounts: ListCard(
+        radius: BrandRadii.field,
         children: [
           for (final c in chainCoins)
             _CoinCard(
@@ -285,7 +285,7 @@ class _CoinCard extends StatelessWidget {
   });
 
   static TextStyle get _cardBalanceStyle => TextStyle(
-    fontFamily: 'Ubuntu Mono',
+    fontFamily: BrandFonts.mono,
     fontSize: 14.5,
     fontWeight: FontWeight.w700,
     height: 1,
@@ -346,70 +346,62 @@ class _CoinCard extends StatelessWidget {
     final balanceFiat = fiatOverride ?? ownFiat;
     final (dotColor, statusText) = _status(i18n);
 
-    return Material(
-      color: BrandColors.card,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: BrandColors.border),
-        borderRadius: BorderRadius.circular(BrandRadii.field),
-      ),
-      child: Semantics(
-        container: true,
-        button: true,
-        child: InkWell(
-          mouseCursor: WidgetStateMouseCursor.clickable,
-          onTap: () => _open(context),
-          borderRadius: BorderRadius.circular(BrandRadii.field),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-            child: Row(
-              children: [
-                _leading(),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        wallet.blockchainName,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          height: 1.25,
-                          color: BrandColors.ink,
-                        ),
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
+        onTap: () => _open(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          child: Row(
+            children: [
+              _leading(),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      wallet.blockchainName,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                        color: BrandColors.ink,
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          if (dotColor != null) ...[
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              statusText,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w400,
-                                height: 1.3,
-                                color: BrandColors.inkMuted,
-                              ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (dotColor != null) ...[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w400,
+                              height: 1.3,
+                              color: BrandColors.inkMuted,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                if (configured) _trailingBalance(i18n, balance, balanceFiat),
-                Icon(Icons.chevron_right, size: 20, color: BrandColors.inkMuted),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              if (configured) _trailingBalance(i18n, balance, balanceFiat),
+              Icon(Icons.chevron_right, size: 20, color: BrandColors.inkMuted),
+            ],
           ),
         ),
       ),

@@ -27,17 +27,16 @@
   "connectionProxyPortHint": "Optional",
   "fiatApiSetupDescription": "Spice Wallet can automatically fetch the latest asset prices. Your balances are not sent to the server. How do you want to fetch this price data?",
   "createWalletDescription": "A single recovery phrase secures access to your wallet across all blockchain networks. Would you like to create a new wallet or restore an existing wallet?",
-  "createWalletRestoreExistingDesc": "Any BIP39 phrase",
-  "createWalletCreateNewDesc": "Spice Wallet generates a 15-word BIP39 recovery phrase",
+  "createWalletRestoreExistingDesc": "Any BIP39 phrase.",
+  "createWalletCreateNewDesc": "Spice Wallet generates a 15-word BIP39 recovery phrase.",
   "generateSeedSubtitleCovered": "These fifteen words, in this order, are your wallet. Write them down and keep them in a physical safe. If you lose these words or if you share them with anyone else, you will lose your money permanently. Careful planning now avoids a potential disaster later.",
   "onboardingPasswordAcknowledge": "I understand that no one, including the Spice Wallet team, can recover this password.",
-  "restoreWalletSubtitle": "Any BIP39 phrase, from Spice Wallet or another wallet.",
   "restoreScanDescription": "For some assets, Spice Wallet can skip irrelevant history to save you time. Either pick the first month that you used the wallet or select I'm not sure to check everything. It's okay to pick a month that is too early, but it's bad to pick a month that is too late.",
   "navigationBarHome": "Home",
   "historyFilterBlockchain": "Blockchain",
   "historyFilterAsset": "Asset",
-  "historyFilterRecipient": "Recipient",
-  "historyFilterRecipientAny": "Any Blockchain",
+  "historyFilterRecipient": "Address",
+  "historyFilterRecipientAny": "Any Address",
   "historyFilterRecipientInvalid": "Invalid address for supported blockchains",
   "historyTypeBridge": "Bridge",
   "historyTypeSwap": "Swap",
@@ -96,15 +95,14 @@
   "syncFrequencyPeriodicDescIos": "Periodically sync your wallets in the background so they're usually up to date when you open the app. A Monero node only syncs while charging.",
   "settingsTestnetCoinsLabel": "Testnet Coins",
   "settingsTestnetCoinsDescription": "Show testnet coins (e.g. Bitcoin Testnet) in your coin list.",
-  "settingsThemeLightDesc": "Warm paper, the default",
+  "settingsThemeLightDesc": "Warm paper, the default.",
   "settingsSeedPhraseLabel": "Recovery Phrase",
   "revealSeedSubtitleRevealed": "Securely save these. Do not share them. If you lose these words or if you share them with anyone else, you will lose your money permanently.",
   "revealSeedBackButton": "Back to Settings",
   "revealSeedHideButton": "Hide and Go Back",
-  "addressBookAddDescription": "A name and at least one address to pay them.",
-  "addressBookEditDescription": "A name and at least one address to pay them.",
+  "addressBookAddDescription": "A name and addresses.",
+  "addressBookEditDescription": "A name and addresses.",
   "addressBookAddressesLabel": "Addresses",
-  "addressBookAddressesNoneYet": "none yet",
   "addressBookAtLeastOneAddressError": "Enter at least one address",
   "addressBookNoContactsForCoin": "No contacts with a {coinSymbol} address",
   "@addressBookNoContactsForCoin": {
@@ -124,14 +122,6 @@
   },
   "sendFromLabel": "From",
   "sendIrreversibleNote": "Transactions are irreversible. You can check these details again in the next step.",
-  "sendAddressHint": "{coin} address",
-  "@sendAddressHint": {
-    "placeholders": {
-      "coin": {
-        "type": "String"
-      }
-    }
-  },
   "sendPickContactSubtitle": "Pick a contact with a {coin} address.",
   "@sendPickContactSubtitle": {
     "placeholders": {

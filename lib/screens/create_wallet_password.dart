@@ -7,6 +7,7 @@ import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/screens/create_wallet.dart';
 import 'package:spice_wallet/screens/desktop/create_password_view.dart';
+import 'package:spice_wallet/screens/desktop/onboarding_steps.dart';
 import 'package:spice_wallet/util/logging.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
@@ -85,7 +86,7 @@ class _CreateWalletPasswordScreenState extends State<CreateWalletPasswordScreen>
     }
     manager.syncInBackground();
     if (mounted) {
-      if (args.restored) scheduleImportWalletData(context);
+      if (args.restored) scheduleImportWalletData(context, logo: onboardingLogo());
       Provider.of<FiatRateModel>(context, listen: false).startService(walletManager: manager);
       Navigator.pushNamedAndRemoveUntil(context, '/wallet_home', (route) => false);
     }

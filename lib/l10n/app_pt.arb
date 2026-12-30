@@ -27,17 +27,16 @@
   "connectionProxyPortHint": "Opcional",
   "fiatApiSetupDescription": "A Spice Wallet pode buscar automaticamente os preços mais recentes dos ativos. Seus saldos não são enviados ao servidor. Como você quer buscar esses dados de preço?",
   "createWalletDescription": "Uma única frase de recuperação protege o acesso à sua carteira em todas as redes blockchain. Você quer criar uma nova carteira ou restaurar uma carteira existente?",
-  "createWalletRestoreExistingDesc": "Qualquer frase BIP39",
-  "createWalletCreateNewDesc": "A Spice Wallet gera uma frase de recuperação BIP39 de 15 palavras",
+  "createWalletRestoreExistingDesc": "Qualquer frase BIP39.",
+  "createWalletCreateNewDesc": "A Spice Wallet gera uma frase de recuperação BIP39 de 15 palavras.",
   "generateSeedSubtitleCovered": "Estas quinze palavras, nesta ordem, são a sua carteira. Anote-as e guarde-as em um cofre físico. Se você perder estas palavras ou compartilhá-las com outra pessoa, perderá seu dinheiro permanentemente. Um planejamento cuidadoso agora evita um possível desastre depois.",
   "onboardingPasswordAcknowledge": "Entendo que ninguém, incluindo a equipe da Spice Wallet, pode recuperar esta senha.",
-  "restoreWalletSubtitle": "Qualquer frase BIP39, da Spice Wallet ou de outra carteira.",
   "restoreScanDescription": "Para alguns ativos, a Spice Wallet pode ignorar o histórico irrelevante para economizar seu tempo. Escolha o primeiro mês em que você usou a carteira ou selecione Não tenho certeza para verificar tudo. Não há problema em escolher um mês muito antigo, mas é ruim escolher um mês muito recente.",
   "navigationBarHome": "Início",
   "historyFilterBlockchain": "Rede",
   "historyFilterAsset": "Ativo",
-  "historyFilterRecipient": "Destinatário",
-  "historyFilterRecipientAny": "Qualquer Blockchain",
+  "historyFilterRecipient": "Endereço",
+  "historyFilterRecipientAny": "Qualquer Endereço",
   "historyFilterRecipientInvalid": "Endereço inválido para as blockchains suportadas",
   "historyTypeBridge": "Ponte",
   "historyTypeSwap": "Troca",
@@ -82,15 +81,14 @@
   "syncFrequencyPeriodicDescIos": "Sincroniza suas carteiras periodicamente em segundo plano para que geralmente estejam atualizadas ao abrir o app. Um nó Monero só sincroniza enquanto carrega.",
   "settingsTestnetCoinsLabel": "Moedas Testnet",
   "settingsTestnetCoinsDescription": "Mostrar moedas testnet (ex.: Bitcoin Testnet) na lista de moedas.",
-  "settingsThemeLightDesc": "Papel quente, o padrão",
+  "settingsThemeLightDesc": "Papel quente, o padrão.",
   "settingsSeedPhraseLabel": "Frase de Recuperação",
   "revealSeedSubtitleRevealed": "Guarde-as em segurança. Não as compartilhe. Se você perder estas palavras ou compartilhá-las com outra pessoa, perderá seu dinheiro permanentemente.",
   "revealSeedBackButton": "Voltar às Configurações",
   "revealSeedHideButton": "Ocultar e Voltar",
-  "addressBookAddDescription": "Um nome e ao menos um endereço para pagar essa pessoa.",
-  "addressBookEditDescription": "Um nome e ao menos um endereço para pagar essa pessoa.",
+  "addressBookAddDescription": "Um nome e endereços.",
+  "addressBookEditDescription": "Um nome e endereços.",
   "addressBookAddressesLabel": "Endereços",
-  "addressBookAddressesNoneYet": "nenhum ainda",
   "addressBookAtLeastOneAddressError": "Informe pelo menos um endereço",
   "addressBookNoContactsForCoin": "Nenhum contato com endereço {coinSymbol}",
   "@addressBookNoContactsForCoin": {
@@ -110,14 +108,6 @@
   },
   "sendFromLabel": "De",
   "sendIrreversibleNote": "As transações são irreversíveis. Você pode conferir estes detalhes novamente na próxima etapa.",
-  "sendAddressHint": "Endereço {coin}",
-  "@sendAddressHint": {
-    "placeholders": {
-      "coin": {
-        "type": "String"
-      }
-    }
-  },
   "sendPickContactSubtitle": "Escolha um contato com endereço {coin}.",
   "@sendPickContactSubtitle": {
     "placeholders": {

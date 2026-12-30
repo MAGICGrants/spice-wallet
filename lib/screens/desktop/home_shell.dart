@@ -55,7 +55,10 @@ class _DesktopShellState extends State<DesktopShell> {
   static bool _homeExpanded = true;
 
   void _go(String route) {
-    if (ModalRoute.of(context)?.settings.name == route) return;
+    // With arguments it is another page of the same name: History on one coin or
+    // one address, not all of it.
+    final current = ModalRoute.of(context)?.settings;
+    if (current?.name == route && current?.arguments == null) return;
     Navigator.pushNamed(context, route);
   }
 
@@ -69,7 +72,7 @@ class _DesktopShellState extends State<DesktopShell> {
   static const contentMaxWidth = 948.0;
 
   /// Configured non-token chains, each with its total asset value (own coin +
-  /// tokens, formatted), ordered by that value descending. Computed here (not
+  /// tokens, formatted), in the order every list has them. Computed here (not
   /// inside the Hero child) so the sidebar the Hero flies is plain data. [fiat]
   /// is null when prices are disabled or nothing can be priced yet.
   List<({CryptoWallet wallet, String? fiat})> _chainNavItems(BuildContext context) {
@@ -77,24 +80,12 @@ class _DesktopShellState extends State<DesktopShell> {
     final fiatRate = context.watch<FiatRateModel>();
     bool isChain(CryptoWallet w) => !isTokenWallet(w) && w.connectionAddress.isNotEmpty;
 
-    final entries =
-        [
-          for (final w in manager.allWallets.where(isChain))
-            (wallet: w, value: aggregateUnlockedFiat(manager, w, fiatRate.rateFor)),
-        ]..sort(
-          (a, b) =>
-              (b.value ?? double.negativeInfinity).compareTo(a.value ?? double.negativeInfinity),
-        );
+    String? fiat(CryptoWallet w) {
+      final value = aggregateUnlockedFiat(manager, w, fiatRate.rateFor);
+      return fiatRate.isDisabled || value == null ? null : formatFiat(value, fiatRate.fiatCurrency);
+    }
 
-    return [
-      for (final e in entries)
-        (
-          wallet: e.wallet,
-          fiat: (fiatRate.isDisabled || e.value == null)
-              ? null
-              : formatFiat(e.value!, fiatRate.fiatCurrency),
-        ),
-    ];
+    return [for (final w in listedCoins(manager).where(isChain)) (wallet: w, fiat: fiat(w))];
   }
 
   @override
@@ -181,7 +172,7 @@ class _DesktopShellState extends State<DesktopShell> {
                   Text(
                     'Spice Wallet',
                     style: TextStyle(
-                      fontFamily: 'Ubuntu',
+                      fontFamily: BrandFonts.text,
                       fontSize: 16,
                       height: 1,
                       fontWeight: FontWeight.w700,
@@ -232,12 +223,7 @@ class _DesktopShellState extends State<DesktopShell> {
               padding: const EdgeInsets.only(left: 14, top: 1),
               child: Text(
                 'Spice Wallet v$appVersion · build $appBuildNumber',
-                style: TextStyle(
-                  fontFamily: 'Ubuntu Mono',
-                  fontSize: 10.5,
-                  height: 1.5,
-                  color: BrandColors.inkFaint,
-                ),
+                style: TextStyle(fontSize: 10.5, height: 1.5, color: BrandColors.inkFaint),
               ),
             ),
           ],
@@ -288,7 +274,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 Text(
                   label,
                   style: TextStyle(
-                    fontFamily: 'Ubuntu',
+                    fontFamily: BrandFonts.text,
                     fontSize: 14,
                     height: 1,
                     fontWeight: active ? FontWeight.w500 : FontWeight.w400,
@@ -340,7 +326,7 @@ class _DesktopShellState extends State<DesktopShell> {
                           Text(
                             i18n.navigationBarHome,
                             style: TextStyle(
-                              fontFamily: 'Ubuntu',
+                              fontFamily: BrandFonts.text,
                               fontSize: 14,
                               height: 1,
                               fontWeight: homeSelected ? FontWeight.w500 : FontWeight.w400,
@@ -434,7 +420,7 @@ class _DesktopShellState extends State<DesktopShell> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Ubuntu',
+                          fontFamily: BrandFonts.text,
                           fontSize: 13.5,
                           height: 1,
                           // Selected weight matches the other nav items (w500).
@@ -449,7 +435,7 @@ class _DesktopShellState extends State<DesktopShell> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Ubuntu Mono',
+                            fontFamily: BrandFonts.mono,
                             fontSize: 11,
                             height: 1,
                             color: BrandColors.inkFaint,

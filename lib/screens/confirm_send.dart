@@ -98,6 +98,39 @@ Future<ConfirmSendResult> showConfirmSendSheet(
   // The fee is in ETH for tokens; its fiat can't use the token's rate, so omit it.
   final networkFeeFiat = coinRate != null && !feeIsForeign ? fee * coinRate : null;
 
+  // Every digit, straight from base units: the confirm sheet never rounds.
+  final amountText = wallet == null
+      ? '0 $coinSymbol'
+      : shared.formatExactAmount(
+          args.tx.amountBaseUnits,
+          wallet.baseUnitDecimals,
+          symbol: coinSymbol,
+        );
+  String fiatText(BigInt minorUnits) => shared.formatFiat(
+    minorUnits.toDouble() / math.pow(10, quote!.currency.decimals),
+    quote.currency,
+  );
+  // One coin pays for both: the exact sum. A token's fee is in another coin, so
+  // the two add up only in fiat, and only with a price for each. In fiat it is
+  // the sum of the two figures above it, each rounded as it is shown.
+  final totalText = wallet == null || feeIsForeign
+      ? null
+      : shared.formatExactAmount(
+          args.tx.amountBaseUnits + args.tx.feeBaseUnits,
+          wallet.baseUnitDecimals,
+          symbol: coinSymbol,
+        );
+  final feeQuote = fiatRate.quoteFor(feeSymbol);
+  final totalFiatMinor = amountFiatMinor == null || feeQuote == null || wallet == null
+      ? null
+      : amountFiatMinor +
+            baseUnitsToFiatMinor(
+              args.tx.feeBaseUnits,
+              feeQuote.rate,
+              coinDecimals: wallet.feeBaseUnitDecimals,
+              fiatDecimals: feeQuote.currency.decimals,
+            );
+
   final feeRatio = _feeToAmountRatio(fiatRate, wallet, args, amount, fee, feeIsForeign, feeSymbol);
   final showHighFeeWarning = feeRatio != null && feeRatio > _highFeeThreshold;
 
@@ -120,26 +153,15 @@ Future<ConfirmSendResult> showConfirmSendSheet(
       description: i18n.shared.confirmSendDescription,
       amount: i18n.shared.amount,
       networkFee: i18n.shared.networkFee,
+      total: i18n.shared.confirmSendTotal,
       address: i18n.shared.address,
-      send: i18n.shared.sendSendButton,
+      send: i18n.shared.confirmSendButton(amountText),
       cancel: i18n.shared.cancel,
     ),
     coinSymbol: coinSymbol,
     iconAsset: wallet?.iconAsset ?? '',
-    // Every digit, straight from base units: the confirm sheet never rounds.
-    amountText: wallet == null
-        ? '0 $coinSymbol'
-        : shared.formatExactAmount(
-            args.tx.amountBaseUnits,
-            wallet.baseUnitDecimals,
-            symbol: coinSymbol,
-          ),
-    amountFiat: amountFiatMinor != null
-        ? shared.formatFiat(
-            amountFiatMinor.toDouble() / math.pow(10, quote!.currency.decimals),
-            quote.currency,
-          )
-        : null,
+    amountText: amountText,
+    amountFiat: amountFiatMinor != null ? fiatText(amountFiatMinor) : null,
     feeText: wallet == null
         ? '0 $feeSymbol'
         : shared.formatExactAmount(
@@ -148,6 +170,8 @@ Future<ConfirmSendResult> showConfirmSendSheet(
             symbol: feeSymbol,
           ),
     feeFiat: networkFeeFiat != null ? shared.formatFiat(networkFeeFiat, quote!.currency) : null,
+    totalText: totalText,
+    totalFiat: totalFiatMinor != null ? fiatText(totalFiatMinor) : null,
     address: args.destinationAddress,
     openAlias: args.destinationOpenAlias,
     contactName: args.destinationContactName,

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
+import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/screens/receive_address.dart' show openReceiveAddress;
 import 'package:wallet_domain/wallet_domain.dart' show AddressLabelModel, CryptoWallet, TxDetails;
 import 'package:wallet_ui/wallet_ui.dart' show TxDetailsSheetLabels, showTxDetailsSheet;
@@ -20,6 +21,7 @@ class TxDetailsDialog {
       context: context,
       wallet: wallet,
       tx: tx,
+      fiatRate: context.read<FiatRateModel>(),
       addressLabel: (address) => labels.labelFor(wallet.coinSymbol, address),
       onOpenAddress: wallet.rotatingAddressKind == null
           ? null
@@ -39,7 +41,6 @@ class TxDetailsDialog {
         copied: i18n.shared.copiedToClipboard,
         received: i18n.shared.coinHomeReceived,
         sent: i18n.shared.coinHomeSent,
-        copyHint: i18n.shared.txDetailsCopyHint,
         failed: i18n.shared.txDetailsFailed,
         unknownStatus: i18n.shared.txDetailsUnknownStatus,
         receivedAt: i18n.shared.txDetailsReceivedAtLabel,

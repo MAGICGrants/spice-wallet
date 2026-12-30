@@ -183,14 +183,23 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> tapSend(WidgetTester tester, Type within) async {
-    await tester.tap(button(tester, find.byType(within), (l) => l.shared.sendSendButton).first);
+  /// The form's button, which opens the sheet.
+  Future<void> tapReview(WidgetTester tester) async {
+    await tester.tap(button(tester, find.byType(SendScreen), (l) => l.shared.sendSendButton));
+    await settle(tester);
+  }
+
+  /// The sheet's button, which sends.
+  Future<void> tapSend(WidgetTester tester) async {
+    await tester.tap(
+      button(tester, find.byType(ConfirmSendView), (l) => l.shared.confirmSendButton('1 BTC')),
+    );
     await settle(tester);
   }
 
   Future<void> send(WidgetTester tester) async {
-    await tapSend(tester, SendScreen);
-    await tapSend(tester, ConfirmSendView);
+    await tapReview(tester);
+    await tapSend(tester);
   }
 
   /// Reads [words] in the sheet that says why the wallet stopped, and closes it.
@@ -220,9 +229,7 @@ void main() {
     final words = AppLocalizations.of(tester.element(find.byType(SendScreen)))!
         .shared
         .sendRefusedPaymentWentOutError;
-    await tapSend(tester, SendScreen);
-    await tester.tap(button(tester, find.byType(ConfirmSendView), (l) => l.shared.sendSendButton));
-    await settle(tester);
+    await send(tester);
     expect(find.byType(ConfirmSendView), findsNothing, reason: 'to be confirmed again');
     await readAndClose(tester, words);
     expect(wallet.sent, isEmpty);
@@ -243,7 +250,7 @@ void main() {
     expect(find.text(strings.sendFailedToGetFeesError), findsOneWidget);
     expect(find.text(strings.sendRefusedPaymentWentOutError), findsNothing);
 
-    await tapSend(tester, SendScreen);
+    await tapReview(tester);
     expect(find.byType(ConfirmSendView), findsNothing);
     await readAndClose(tester, strings.sendRefusedPaymentWentOutError);
     await send(tester);
