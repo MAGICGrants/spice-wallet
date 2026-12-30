@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
@@ -91,16 +89,18 @@ class _GenerateSeedScreenState extends State<GenerateSeedScreen> with SecureScre
 
     if (isDesktop) {
       return DesktopGenerateSeedView(
-        logo: SvgPicture.asset('assets/spice-mark.svg', height: 52, excludeFromSemantics: true),
+        logo: onboardingLogo(),
         step: 4,
         totalSteps: desktopOnboardingSteps,
         title: i18n.shared.generateSeedTitle,
         description: i18n.shared.generateSeedSubtitleRevealed,
+        coveredTitle: i18n.shared.generateSeedTitleCovered,
+        coveredDescription: i18n.generateSeedSubtitleCovered,
         seedWords: _seed,
         birthdayLabel: i18n.shared.generateSeedBirthdayLabel,
         birthdayReason: i18n.shared.generateSeedBirthdayReason,
         birthdayValue: _restoreDate != null
-            ? DateFormat.yMMM(Localizations.localeOf(context).toString()).format(_restoreDate!)
+            ? formatMonth(_restoreDate!, locale: dateLocaleOf(context))
             : null,
         confirmLabel: i18n.shared.generateSeedConfirm(_seed.length),
         passwordNote: typesWalletPassword
@@ -125,8 +125,7 @@ class _GenerateSeedScreenState extends State<GenerateSeedScreen> with SecureScre
           ? SeedBirthdayCard(
               label: i18n.shared.generateSeedBirthdayLabel,
               reason: i18n.shared.generateSeedBirthdayReason,
-              value: DateFormat.yMMM(Localizations.localeOf(context).toString())
-                  .format(_restoreDate!),
+              value: formatMonth(_restoreDate!, locale: dateLocaleOf(context)),
             )
           : null,
       onContinue: _continue,

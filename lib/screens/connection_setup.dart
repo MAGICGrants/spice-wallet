@@ -9,6 +9,8 @@ import 'package:spice_wallet/periodic_tasks.dart' show applyBackgroundTaskRegist
 import 'package:spice_wallet/screens/coin_home.dart';
 import 'package:spice_wallet/services/foreground_sync_service.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
+import 'package:spice_wallet/util/logging.dart';
+import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/widgets/connection_settings_form.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
@@ -20,8 +22,8 @@ class ConnectionSetupScreenArgs {
 }
 
 /// Desktop: connection setup as a modal (opened from the coin-settings modal).
-void showConnectionSetupSheet(BuildContext context, {required String coinSymbol}) {
-  showBrandSheet<void>(
+Future<void> showConnectionSetupSheet(BuildContext context, {required String coinSymbol}) {
+  return showBrandSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => ConstrainedBox(
@@ -30,6 +32,16 @@ void showConnectionSetupSheet(BuildContext context, {required String coinSymbol}
     ),
   );
 }
+
+/// Connection setup for a coin that has a server: the modal on desktop, else the
+/// screen. Completes once the user is back.
+Future<void> openConnectionSetup(BuildContext context, {required String coinSymbol}) => isDesktop
+    ? showConnectionSetupSheet(context, coinSymbol: coinSymbol)
+    : Navigator.pushNamed(
+        context,
+        '/connection_setup',
+        arguments: ConnectionSetupScreenArgs(coinSymbol: coinSymbol),
+      );
 
 class ConnectionSetupScreen extends StatefulWidget {
   /// Set when shown as a modal; otherwise the coin comes from the route args.
@@ -72,25 +84,33 @@ class _ConnectionSetupScreenState extends State<ConnectionSetupScreen> {
 
     void onSaved() {
       unawaited(() async {
-        // Rebuild first if the server kind changed (e.g. Monero LWS↔node),
-        // then refresh against the new connection.
-        await manager.applyConnectionChange(coinSymbol);
-        await manager.getWallet(coinSymbol)?.load();
+        try {
+          // Rebuild first if the server kind changed (e.g. Monero LWS↔node),
+          // then refresh against the new connection.
+          await manager.applyConnectionChange(coinSymbol);
+          await manager.getWallet(coinSymbol)?.load();
 
-        // Tokens (e.g. DAI) piggyback on this chain's connection but hold their
-        // own in-memory copy. Re-read it so their balances load now, instead of
-        // only after a restart re-hydrates every wallet's persisted connection.
-        for (final token in tokensOf(manager, coinSymbol)) {
-          await token.loadPersistedConnection();
-          await token.load();
+          // The chain's tokens (e.g. DAI) got the same server when it was
+          // saved. Load their balances from it now, not at their next refresh.
+          for (final token in tokensOf(manager, coinSymbol)) {
+            await token.load();
+          }
+        } catch (e) {
+          // No answer yet; the wallets try again by themselves. The rest does
+          // not depend on it.
+          log(LogLevel.warn, 'A saved connection did not connect: ${e.runtimeType}');
         }
 
         // Restart the foreground service so its isolate re-reads the new server.
         await restartForegroundSyncIfRunning();
         // Only now, with the wallet rebuilt for the new server: a background
         // task is registered only while some coin gives it work, and this
-        // server may be the first (or the last) one that does.
-        await applyBackgroundTaskRegistration();
+        // server may be the first (or the last) one that does. Not if the
+        // rebuild failed, which leaves the wallet closed: looking for the new
+        // kind's file, and not finding it, would undo what the user saved.
+        if (manager.getWallet(coinSymbol)?.isLoaded ?? false) {
+          await applyBackgroundTaskRegistration();
+        }
       }());
 
       // Modal, or editing an existing connection: return to where it opened.

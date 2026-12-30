@@ -76,19 +76,13 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
-      <LocalizationsDelegate<dynamic>>[
-        delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ];
+      <LocalizationsDelegate<dynamic>>[delegate, ...GlobalMaterialLocalizations.delegates];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('pt')];
@@ -174,13 +168,13 @@ abstract class AppLocalizations {
   /// No description provided for @createWalletRestoreExistingDesc.
   ///
   /// In en, this message translates to:
-  /// **'Any BIP39 phrase'**
+  /// **'Any BIP39 phrase.'**
   String get createWalletRestoreExistingDesc;
 
   /// No description provided for @createWalletCreateNewDesc.
   ///
   /// In en, this message translates to:
-  /// **'Spice Wallet generates a 15-word BIP39 recovery phrase'**
+  /// **'Spice Wallet generates a 15-word BIP39 recovery phrase.'**
   String get createWalletCreateNewDesc;
 
   /// No description provided for @generateSeedSubtitleCovered.
@@ -194,12 +188,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I understand that no one, including the Spice Wallet team, can recover this password.'**
   String get onboardingPasswordAcknowledge;
-
-  /// No description provided for @restoreWalletSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Any BIP39 phrase, from Spice Wallet or another wallet.'**
-  String get restoreWalletSubtitle;
 
   /// No description provided for @restoreScanDescription.
   ///
@@ -228,13 +216,13 @@ abstract class AppLocalizations {
   /// No description provided for @historyFilterRecipient.
   ///
   /// In en, this message translates to:
-  /// **'Recipient'**
+  /// **'Address'**
   String get historyFilterRecipient;
 
   /// No description provided for @historyFilterRecipientAny.
   ///
   /// In en, this message translates to:
-  /// **'Any Blockchain'**
+  /// **'Any Address'**
   String get historyFilterRecipientAny;
 
   /// No description provided for @historyFilterRecipientInvalid.
@@ -420,7 +408,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsThemeLightDesc.
   ///
   /// In en, this message translates to:
-  /// **'Warm paper, the default'**
+  /// **'Warm paper, the default.'**
   String get settingsThemeLightDesc;
 
   /// No description provided for @settingsSeedPhraseLabel.
@@ -450,13 +438,13 @@ abstract class AppLocalizations {
   /// No description provided for @addressBookAddDescription.
   ///
   /// In en, this message translates to:
-  /// **'A name and at least one address to pay them.'**
+  /// **'A name and addresses.'**
   String get addressBookAddDescription;
 
   /// No description provided for @addressBookEditDescription.
   ///
   /// In en, this message translates to:
-  /// **'A name and at least one address to pay them.'**
+  /// **'A name and addresses.'**
   String get addressBookEditDescription;
 
   /// No description provided for @addressBookAddressesLabel.
@@ -464,12 +452,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Addresses'**
   String get addressBookAddressesLabel;
-
-  /// No description provided for @addressBookAddressesNoneYet.
-  ///
-  /// In en, this message translates to:
-  /// **'none yet'**
-  String get addressBookAddressesNoneYet;
 
   /// No description provided for @addressBookAtLeastOneAddressError.
   ///
@@ -500,12 +482,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transactions are irreversible. You can check these details again in the next step.'**
   String get sendIrreversibleNote;
-
-  /// No description provided for @sendAddressHint.
-  ///
-  /// In en, this message translates to:
-  /// **'{coin} address'**
-  String sendAddressHint(String coin);
 
   /// No description provided for @sendPickContactSubtitle.
   ///

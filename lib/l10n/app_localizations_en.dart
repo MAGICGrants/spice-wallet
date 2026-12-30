@@ -57,10 +57,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A single recovery phrase secures access to your wallet across all blockchain networks. Would you like to create a new wallet or restore an existing wallet?';
 
   @override
-  String get createWalletRestoreExistingDesc => 'Any BIP39 phrase';
+  String get createWalletRestoreExistingDesc => 'Any BIP39 phrase.';
 
   @override
-  String get createWalletCreateNewDesc => 'Spice Wallet generates a 15-word BIP39 recovery phrase';
+  String get createWalletCreateNewDesc => 'Spice Wallet generates a 15-word BIP39 recovery phrase.';
 
   @override
   String get generateSeedSubtitleCovered =>
@@ -69,9 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingPasswordAcknowledge =>
       'I understand that no one, including the Spice Wallet team, can recover this password.';
-
-  @override
-  String get restoreWalletSubtitle => 'Any BIP39 phrase, from Spice Wallet or another wallet.';
 
   @override
   String get restoreScanDescription =>
@@ -87,10 +84,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyFilterAsset => 'Asset';
 
   @override
-  String get historyFilterRecipient => 'Recipient';
+  String get historyFilterRecipient => 'Address';
 
   @override
-  String get historyFilterRecipientAny => 'Any Blockchain';
+  String get historyFilterRecipientAny => 'Any Address';
 
   @override
   String get historyFilterRecipientInvalid => 'Invalid address for supported blockchains';
@@ -201,7 +198,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show testnet coins (e.g. Bitcoin Testnet) in your coin list.';
 
   @override
-  String get settingsThemeLightDesc => 'Warm paper, the default';
+  String get settingsThemeLightDesc => 'Warm paper, the default.';
 
   @override
   String get settingsSeedPhraseLabel => 'Recovery Phrase';
@@ -217,16 +214,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revealSeedHideButton => 'Hide and Go Back';
 
   @override
-  String get addressBookAddDescription => 'A name and at least one address to pay them.';
+  String get addressBookAddDescription => 'A name and addresses.';
 
   @override
-  String get addressBookEditDescription => 'A name and at least one address to pay them.';
+  String get addressBookEditDescription => 'A name and addresses.';
 
   @override
   String get addressBookAddressesLabel => 'Addresses';
-
-  @override
-  String get addressBookAddressesNoneYet => 'none yet';
 
   @override
   String get addressBookAtLeastOneAddressError => 'Enter at least one address';
@@ -247,11 +241,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sendIrreversibleNote =>
       'Transactions are irreversible. You can check these details again in the next step.';
-
-  @override
-  String sendAddressHint(String coin) {
-    return '$coin address';
-  }
 
   @override
   String sendPickContactSubtitle(String coin) {

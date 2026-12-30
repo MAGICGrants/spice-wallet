@@ -122,8 +122,7 @@ class _FiatApiSettingsSheetState extends State<_FiatApiSettingsSheet> {
                   child: !_loaded
                       ? const SizedBox.shrink()
                       : FiatModesView(
-                          modeLabel: i18n.shared.fiatApiSettingsModeLabel,
-                          torOnly: i18n.shared.fiatApiSettingsModeTorOnly,
+                          torOnly: i18n.shared.torOnlyChoiceTitle,
                           torOnlyDesc: i18n.shared.fiatModeTorOnlyDesc,
                           clearnet: i18n.shared.clearnetOnlyChoice,
                           clearnetDesc: i18n.shared.fiatModeClearnetDesc,

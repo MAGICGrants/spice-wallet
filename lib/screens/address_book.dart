@@ -9,7 +9,6 @@ import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/screens/send.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
-import 'package:spice_wallet/util/format.dart';
 import 'package:wallet_infra/wallet_infra.dart' show SecureClipboard;
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
@@ -48,58 +47,17 @@ class _AddressBookScreenState extends State<AddressBookScreen> {
 
   void _showDeleteContactDialog(Contact contact) {
     final i18n = AppLocalizations.of(context)!;
-    showBrandSheet<void>(
+    final model = Provider.of<ContactModel>(context, listen: false);
+    showConfirmSheet(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        // Desktop modal: the card owns the edge padding.
-        child: Padding(
-          padding: isDesktopModal ? EdgeInsets.zero : const EdgeInsets.fromLTRB(22, 8, 22, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SheetHandle(),
-              Row(
-                children: [
-                  SheetIcon(
-                    icon: Icons.delete_outline,
-                    bg: BrandColors.errorBg,
-                    color: BrandColors.error,
-                  ),
-                  const SizedBox(width: 11),
-                  Semantics(
-                    header: true,
-                    namesRoute: true,
-                    child: Text(i18n.shared.addressBookDeleteContact, style: BrandText.sheetTitle),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 7),
-              Text(
-                i18n.shared.addressBookDeleteContactConfirmation(contact.name),
-                style: BrandText.bodyMuted.copyWith(fontSize: 13, height: 1.5),
-              ),
-              const SizedBox(height: 18),
-              SheetActions(
-                gap: 4,
-                primary: BrandButton(
-                  label: i18n.shared.cancel,
-                  onPressed: () => Navigator.pop(sheetContext),
-                ),
-                secondary: BrandButton.ghost(
-                  label: i18n.shared.addressBookDelete,
-                  color: BrandColors.error,
-                  onPressed: () {
-                    Provider.of<ContactModel>(context, listen: false).deleteContact(contact.id);
-                    Navigator.pop(sheetContext);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      icon: Icons.delete_outline,
+      iconBg: BrandColors.errorBg,
+      iconColor: BrandColors.error,
+      title: i18n.shared.addressBookDeleteContact,
+      body: i18n.shared.addressBookDeleteContactConfirmation(contact.name),
+      confirmLabel: i18n.shared.addressBookDeleteContact,
+      cancelLabel: i18n.shared.cancel,
+      onConfirm: () => model.deleteContact(contact.id),
     );
   }
 
@@ -109,21 +67,41 @@ class _AddressBookScreenState extends State<AddressBookScreen> {
       builder: (context, contactModel, child) {
         final contacts = contactModel.searchContacts(_searchQuery);
         if (contacts.isEmpty) return _EmptyState(searching: _searchQuery.isNotEmpty);
-        return ListView.builder(
-          padding: padding,
-          itemCount: contacts.length,
-          itemBuilder: (context, index) {
-            final contact = contacts[index];
-            final expanded = contact.id == _expandedId;
-            return _ContactTile(
-              contact: contact,
-              expanded: expanded,
-              onToggle: () => setState(() => _expandedId = expanded ? null : contact.id),
-              onEdit: () => _showEditContactDialog(contact),
-              onDelete: () => _showDeleteContactDialog(contact),
-              isLast: index == contacts.length - 1,
-            );
-          },
+        // One box around them all, and only the contacts on screen built.
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: padding,
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: BrandColors.card,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: BrandColors.border),
+                ),
+                sliver: SliverPadding(
+                  // The rows stay inside the border.
+                  padding: const EdgeInsets.all(1),
+                  sliver: SliverList.separated(
+                    itemCount: contacts.length,
+                    separatorBuilder: (_, _) => const ListHairline(),
+                    itemBuilder: (context, index) {
+                      final contact = contacts[index];
+                      final expanded = contact.id == _expandedId;
+                      return _ContactTile(
+                        contact: contact,
+                        expanded: expanded,
+                        first: index == 0,
+                        last: index == contacts.length - 1,
+                        onToggle: () => setState(() => _expandedId = expanded ? null : contact.id),
+                        onEdit: () => _showEditContactDialog(contact),
+                        onDelete: () => _showDeleteContactDialog(contact),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -156,6 +134,7 @@ class _AddressBookScreenState extends State<AddressBookScreen> {
                       BrandButton.secondary(
                         label: i18n.shared.addressBookAddContact,
                         icon: Icons.add,
+                        toolbar: true,
                         expand: false,
                         onPressed: _showAddContactDialog,
                       ),
@@ -170,7 +149,7 @@ class _AddressBookScreenState extends State<AddressBookScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Expanded(child: _contactsList(const EdgeInsets.fromLTRB(44, 6, 44, 36))),
+            Expanded(child: _contactsList(const EdgeInsets.fromLTRB(44, 12, 44, 36))),
           ],
         ),
       );
@@ -226,7 +205,7 @@ class _AddressBookScreenState extends State<AddressBookScreen> {
                     ],
                   ),
                 ),
-                Expanded(child: _contactsList(const EdgeInsets.fromLTRB(16, 6, 16, 24))),
+                Expanded(child: _contactsList(const EdgeInsets.fromLTRB(16, 12, 16, 24))),
               ],
             ),
           ),
@@ -317,72 +296,59 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// A round monogram avatar (contact's first initial). Decorative: the name is
-/// read beside it.
-class _Avatar extends StatelessWidget {
-  final String name;
-  const _Avatar({required this.name});
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: BrandColors.primaryDeep, shape: BoxShape.circle),
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : '?',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: BrandColors.onPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// One contact in the box: its name with the logos of its coins, and, open, its
+/// addresses and what can be done with each. No lines inside an open contact, so
+/// a line always means the next one.
 class _ContactTile extends StatelessWidget {
   final Contact contact;
   final bool expanded;
+
+  /// The box's corners, for the ink.
+  final bool first;
+  final bool last;
   final VoidCallback onToggle;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
-  final bool isLast;
 
   const _ContactTile({
     required this.contact,
     required this.expanded,
+    required this.first,
+    required this.last,
     required this.onToggle,
     required this.onEdit,
     required this.onDelete,
-    required this.isLast,
   });
 
-  List<MapEntry<String, String>> get _sorted =>
-      contact.addresses.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+  static const _corner = Radius.circular(15);
 
   @override
   Widget build(BuildContext context) {
     final manager = context.read<WalletManager>();
+    final i18n = AppLocalizations.of(context)!;
+    // Bitcoin, Ethereum, Monero.
+    final addresses = contact.addresses.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final top = first ? _corner : Radius.zero;
+    final bottom = last && !expanded ? _corner : Radius.zero;
 
-    if (!expanded) {
-      return Column(
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             container: true,
             button: true,
-            expanded: false,
+            expanded: expanded,
             child: InkWell(
               mouseCursor: WidgetStateMouseCursor.clickable,
               onTap: onToggle,
+              borderRadius: BorderRadius.vertical(top: top, bottom: bottom),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: EdgeInsets.fromLTRB(15, 14, 15, expanded ? 11 : 14),
                 child: Row(
                   children: [
-                    _Avatar(name: contact.name),
+                    ContactTile(name: contact.name),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -396,78 +362,43 @@ class _ContactTile extends StatelessWidget {
                               color: BrandColors.ink,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _sorted
-                                .map((e) => manager.wallets[e.key]?.blockchainName ?? e.key)
-                                .join(' · '),
-                            style: BrandText.caption.copyWith(fontSize: 11.5),
-                          ),
+                          // Open, each logo is beside its address.
+                          if (!expanded) ...[
+                            const SizedBox(height: 4),
+                            Semantics(
+                              label: [
+                                for (final e in addresses)
+                                  manager.wallets[e.key]?.blockchainName ?? e.key,
+                              ].join(', '),
+                              child: Wrap(
+                                spacing: 5,
+                                runSpacing: 5,
+                                children: [
+                                  for (final e in addresses)
+                                    CoinMark(
+                                      coinSymbol: e.key,
+                                      iconAsset: manager.wallets[e.key]?.iconAsset ?? '',
+                                      size: 18,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    Icon(Icons.keyboard_arrow_down, size: 22, color: BrandColors.inkMuted),
+                    Icon(
+                      expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                      size: 22,
+                      color: BrandColors.inkMuted,
+                    ),
                   ],
                 ),
               ),
             ),
           ),
-          if (!isLast) Divider(height: 1, thickness: 1, color: BrandColors.surfaceTinted),
-        ],
-      );
-    }
-
-    final blockchainNames = _sorted
-        .map((e) => manager.wallets[e.key]?.blockchainName ?? e.key)
-        .join(' · ');
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: BrandCard(
-        radius: 20,
-        child: Column(
-          children: [
-            Semantics(
-              container: true,
-              button: true,
-              expanded: true,
-              child: InkWell(
-                mouseCursor: WidgetStateMouseCursor.clickable,
-                onTap: onToggle,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(15, 15, 15, 13),
-                  child: Row(
-                    children: [
-                      _Avatar(name: contact.name),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              contact.name,
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: BrandColors.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              blockchainNames,
-                              style: BrandText.caption.copyWith(fontSize: 11.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.keyboard_arrow_up, size: 22, color: BrandColors.inkMuted),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            for (final e in _sorted)
+          if (expanded) ...[
+            for (final e in addresses)
               _AddressRow(
                 coinSymbol: e.key,
                 address: e.value,
@@ -475,12 +406,12 @@ class _ContactTile extends StatelessWidget {
                 contact: contact,
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 6, 15, 15),
+              padding: const EdgeInsets.fromLTRB(15, 11, 15, 14),
               child: Row(
                 children: [
                   Expanded(
                     child: BrandButton.secondary(
-                      label: AppLocalizations.of(context)!.shared.addressBookEdit,
+                      label: i18n.shared.addressBookEdit,
                       dense: true,
                       onPressed: onEdit,
                     ),
@@ -488,7 +419,7 @@ class _ContactTile extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: BrandButton.ghost(
-                      label: AppLocalizations.of(context)!.shared.addressBookDelete,
+                      label: i18n.shared.addressBookDelete,
                       color: BrandColors.error,
                       dense: true,
                       onPressed: onDelete,
@@ -498,7 +429,7 @@ class _ContactTile extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -527,11 +458,8 @@ class _AddressRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final i18n = AppLocalizations.of(context)!;
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: BrandColors.surfaceTinted)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       child: Row(
         children: [
           ExcludeSemantics(
@@ -552,15 +480,10 @@ class _AddressRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  shortenMiddle(address, head: 8, tail: 8),
-                  semanticsLabel: spokenShortened(
-                    address,
-                    i18n.shared.a11yAddressEnds,
-                    head: 8,
-                    tail: 8,
-                  ),
+                  shortAddress(address),
+                  semanticsLabel: shortAddressSpoken(address, i18n.shared.a11yAddressEnds),
                   style: TextStyle(
-                    fontFamily: 'Ubuntu Mono',
+                    fontFamily: BrandFonts.mono,
                     fontSize: 11.5,
                     color: BrandColors.inkMuted,
                   ),
@@ -569,9 +492,9 @@ class _AddressRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          _IconSquare(
+          SquareIconButton(
             icon: Icons.copy_outlined,
-            label: i18n.shared.receiveCopyAddress,
+            semanticLabel: i18n.shared.receiveCopyAddress,
             onTap: () => _copy(context),
           ),
           const SizedBox(width: 8),
@@ -592,34 +515,6 @@ class _AddressRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _IconSquare extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const _IconSquare({required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tappable(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      semanticLabel: label,
-      focusRadius: BorderRadius.circular(12),
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: BrandColors.surfaceSunken,
-          border: Border.all(color: BrandColors.border),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, size: 18, color: BrandColors.primaryDeep),
       ),
     );
   }
@@ -656,7 +551,7 @@ class _ContactSheetState extends State<_ContactSheet> {
     _ready = true;
     final manager = context.read<WalletManager>();
     // One address per blockchain — tokens (DAI) share their chain's address.
-    _wallets = manager.allWallets.where((w) => !isTokenWallet(w)).toList();
+    _wallets = listedCoins(manager).where((w) => !isTokenWallet(w)).toList();
     if (widget.contact != null) {
       _nameController.text = widget.contact!.name;
       // Migrate any legacy per-token entries onto their chain.
@@ -801,21 +696,16 @@ class _ContactSheetState extends State<_ContactSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SectionHeader(
-                      label: i18n.shared.addressBookContactName,
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
-                    ),
                     _nameField(name),
-                    const SizedBox(height: 16),
-                    SectionHeader(
-                      label:
-                          '${i18n.addressBookAddressesLabel} · ${_addresses.isEmpty ? i18n.addressBookAddressesNoneYet : '${_addresses.length}/${_wallets.length}'}',
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    const SizedBox(height: 14),
+                    ListCard(
+                      header: SectionHeader(
+                        label: i18n.addressBookAddressesLabel,
+                        icon: HeadingIcons.wallet,
+                        padding: const EdgeInsets.fromLTRB(15, 13, 15, 3),
+                      ),
+                      children: [for (final w in _wallets) _addressEntry(w)],
                     ),
-                    for (var i = 0; i < _wallets.length; i++) ...[
-                      if (i != 0) const SizedBox(height: 8),
-                      _addressEntry(_wallets[i]),
-                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 10),
                       Semantics(
@@ -856,32 +746,27 @@ class _ContactSheetState extends State<_ContactSheet> {
   Widget _nameField(String name) {
     final i18n = AppLocalizations.of(context)!;
     final filled = name.isNotEmpty;
-    return BrandCard(
-      borderColor: filled ? BrandColors.border : BrandColors.inputBorder,
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+    return SectionCard(
+      label: i18n.shared.addressBookContactName,
+      icon: HeadingIcons.contact,
+      gap: 9,
+      borderColor: filled ? null : BrandColors.inputBorder,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
       child: Row(
         children: [
-          ExcludeSemantics(
-            child: Container(
+          if (filled)
+            ContactTile(name: name, size: 34)
+          else
+            Container(
               width: 34,
               height: 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: filled ? BrandColors.primaryDeep : BrandColors.surfaceTinted,
-                shape: BoxShape.circle,
+                color: BrandColors.surfaceTinted,
+                borderRadius: BorderRadius.circular(10.2),
               ),
-              child: filled
-                  ? Text(
-                      name[0].toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: BrandColors.onPrimary,
-                      ),
-                    )
-                  : Icon(Icons.person_outline, size: 17, color: BrandColors.inkDisabled),
+              child: Icon(Icons.person_outline, size: 17, color: BrandColors.inkDisabled),
             ),
-          ),
           const SizedBox(width: 12),
           Expanded(
             // Named by the section title above it, not only by the placeholder.
@@ -915,9 +800,8 @@ class _ContactSheetState extends State<_ContactSheet> {
     final i18n = AppLocalizations.of(context)!;
 
     if (address != null) {
-      return BrandCard(
-        radius: 14,
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
         child: Row(
           children: [
             tile,
@@ -936,15 +820,10 @@ class _ContactSheetState extends State<_ContactSheet> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    shortenMiddle(address, head: 9, tail: 9),
-                    semanticsLabel: spokenShortened(
-                      address,
-                      i18n.shared.a11yAddressEnds,
-                      head: 9,
-                      tail: 9,
-                    ),
+                    shortAddress(address),
+                    semanticsLabel: shortAddressSpoken(address, i18n.shared.a11yAddressEnds),
                     style: TextStyle(
-                      fontFamily: 'Ubuntu Mono',
+                      fontFamily: BrandFonts.mono,
                       fontSize: 11,
                       color: BrandColors.inkMuted,
                     ),
@@ -974,45 +853,35 @@ class _ContactSheetState extends State<_ContactSheet> {
     }
 
     final invalid = _invalidAddressCoin == wallet.coinSymbol;
-    return Container(
-      decoration: BoxDecoration(
-        color: BrandColors.surfaceSunken,
-        border: Border.all(color: invalid ? BrandColors.error : BrandColors.border),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              tile,
-              const SizedBox(width: 11),
-              Expanded(
-                child: Text(
-                  wallet.blockchainName,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: BrandColors.inkFaint,
-                  ),
-                ),
+          EmptyAddressRow(
+            mark: tile,
+            label: Text(
+              wallet.blockchainName,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: BrandColors.inkFaint,
               ),
+            ),
+            buttons: [
               MiniActionButton(
                 bordered: true,
                 icon: Icons.content_paste_outlined,
                 label: i18n.shared.sendPasteButton,
                 onTap: () => _paste(wallet),
               ),
-              if (Platform.isAndroid || Platform.isIOS) ...[
-                const SizedBox(width: 7),
+              if (Platform.isAndroid || Platform.isIOS)
                 MiniActionButton(
                   bordered: true,
                   icon: Icons.qr_code_scanner,
                   label: i18n.shared.sendScanButton,
                   onTap: () => _scan(wallet),
                 ),
-              ],
             ],
           ),
           // Invalid paste/scan for this coin — enlarge the row with the reason.

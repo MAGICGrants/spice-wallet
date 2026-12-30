@@ -11,7 +11,6 @@ import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
-import 'package:spice_wallet/util/format.dart';
 import 'package:spice_wallet/util/labeled_addresses.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/widgets/tx_details.dart';
@@ -20,22 +19,27 @@ import 'package:spice_wallet/widgets/wallet_navigation_bar.dart';
 import 'package:wallet_domain/wallet_domain.dart';
 import 'package:wallet_infra/wallet_infra.dart' show LogLevel, exportFileName, log, saveExportFile;
 
-/// Opens History filtered to one address: a used receive address's
-/// Transactions button.
+/// Opens History filtered: to one address (a used receive address's
+/// Transactions button), or to one chain with its tokens (a coin page's View
+/// All).
 class HistoryScreenArgs {
   final String coinSymbol;
-  final String address;
+
+  /// Null for every transaction on [coinSymbol]'s chain.
+  final String? address;
 
   /// The desktop back link's label: where Back returns to. Null: just "Back".
   final String? backLabel;
 
-  HistoryScreenArgs({required this.coinSymbol, required this.address, this.backLabel});
+  HistoryScreenArgs({required this.coinSymbol, required String this.address, this.backLabel});
+
+  HistoryScreenArgs.chain({required this.coinSymbol, this.backLabel}) : address = null;
 }
 
 /// A single, filterable timeline of every transaction across all chains/assets,
 /// exportable as CSV (the filtered ones, or all of them with no filter). A
 /// top-level destination reachable from the navigation bar, or pushed over an
-/// address with [HistoryScreenArgs].
+/// address or a coin page with [HistoryScreenArgs].
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -85,7 +89,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   _Filter? _open;
 
-  /// Opened with [HistoryScreenArgs]: pushed over an address rather than a
+  /// Opened with [HistoryScreenArgs]: pushed over another screen rather than a
   /// navigation destination, so it has a way back and no navigation bar.
   bool _pushed = false;
   String? _backLabel;
@@ -104,8 +108,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _argsLoaded = true;
     final args = ModalRoute.of(context)?.settings.arguments as HistoryScreenArgs?;
     if (args != null) {
-      _recipient = args.address;
-      _recipientCoin = args.coinSymbol;
+      if (args.address != null) {
+        _recipient = args.address;
+        _recipientCoin = args.coinSymbol;
+      } else {
+        // Every other chain unchecked, as if in the Blockchain filter.
+        _chainsHidden.addAll({
+          for (final w in context.read<WalletManager>().allWallets)
+            if (chainSymbolOf(w) != args.coinSymbol) chainSymbolOf(w),
+        });
+      }
       _backLabel = args.backLabel;
       _pushed = true;
     }
@@ -263,7 +275,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     // List every configured chain (even with no transactions yet), plus any that
     // already has history.
     final chainSymbols = {
-      for (final w in manager.allWallets)
+      for (final w in listedCoins(manager))
         if (chainConfigured(chainSymbolOf(w))) chainSymbolOf(w),
       for (final e in all) chainSymbolOf(e.asset),
     };
@@ -271,7 +283,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     // Assets: every asset on a configured chain, plus any with history — scoped
     // to the checked blockchain(s).
     final assetSymbols = {
-      for (final w in manager.allWallets)
+      for (final w in listedCoins(manager))
         if (chainConfigured(chainSymbolOf(w)) && !_chainsHidden.contains(chainSymbolOf(w)))
           w.coinSymbol,
       for (final e in all)
@@ -408,7 +420,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       if (_open == _Filter.blockchain)
         _FilterPanel(
-          header: i18n.historyFilterBlockchain,
           options: chainOptions,
           isSelected: (v) => !_chainsHidden.contains(v),
           gutter: gutter,
@@ -423,7 +434,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       if (_open == _Filter.asset)
         _FilterPanel(
-          header: i18n.historyFilterAsset,
           options: assetOptions,
           isSelected: (v) => !_assetsHidden.contains(v),
           gutter: gutter,
@@ -433,7 +443,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       if (_open == _Filter.type)
         _FilterPanel(
-          header: i18n.shared.historyFilterType,
           options: typeOptions,
           isSelected: (v) => !_typesHidden.contains(int.parse(v)),
           gutter: gutter,
@@ -511,6 +520,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     builder: (anchor) => BrandButton.secondary(
                       label: i18n.shared.historyExportCsv,
                       icon: Icons.file_download_outlined,
+                      toolbar: true,
                       expand: false,
                       onPressed: canExport ? () => export(anchor) : null,
                     ),
@@ -614,33 +624,30 @@ class _Timeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = withDayHeaders(entries, (e) => e.tx.timestamp);
+    final rows = txTimelineRows(entries, (e) => e.tx.timestamp);
 
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        if (row is String) {
-          return Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : 18, bottom: 4),
-            child: SectionHeader(label: row, padding: EdgeInsets.zero),
-          );
-        }
-        final e = row as TxEntry;
-        final next = index + 1 < rows.length ? rows[index + 1] : null;
-        return TxActivityRow(
-          tx: e.tx,
-          asset: e.asset,
-          labels: TxActivityLabels(
-            received: i18n.shared.coinHomeReceived,
-            sent: i18n.shared.coinHomeSent,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+          sliver: SliverTxTimeline<TxEntry>(
+            rows: rows,
+            coinIcons: true,
+            itemBuilder: (context, row) => TxActivityRow(
+              tx: row.item.tx,
+              asset: row.item.asset,
+              labels: TxActivityLabels(
+                received: i18n.shared.coinHomeReceived,
+                sent: i18n.shared.coinHomeSent,
+              ),
+              fiatRate: fiatRate,
+              showDay: row.startsDay,
+              showMonth: row.startsMonth,
+              onTap: () => onTapTx(row.item.asset, row.item.tx),
+            ),
           ),
-          fiatRate: fiatRate,
-          showDivider: next is TxEntry,
-          onTap: () => onTapTx(e.asset, e.tx),
-        );
-      },
+        ),
+      ],
     );
   }
 }
@@ -711,34 +718,31 @@ class _RecipientPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-              child: SectionHeader(label: i18n.historyFilterRecipient, padding: EdgeInsets.zero),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  address == null ? _empty(i18n) : _filled(i18n),
-                  if (labeled.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    // Capped, and scrolls inside: the panel sits above the
-                    // list with no scroll of its own, and a wallet can label
-                    // more addresses than a phone has room for.
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 220),
-                      child: SingleChildScrollView(
-                        child: LabeledAddressPicker(
-                          strings: i18n.shared,
-                          entries: labeled,
-                          selected: address,
-                          onSelect: onPickLabeled,
-                        ),
-                      ),
+            FilterPanelBody(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SectionHeader(
+                      label: i18n.historyFilterRecipient,
+                      icon: HeadingIcons.wallet,
+                      padding: const EdgeInsets.only(bottom: 4),
                     ),
+                    Text(i18n.shared.historyFilterAddressHint, style: BrandText.caption),
+                    const SizedBox(height: 12),
+                    address == null ? _empty(i18n) : _filled(i18n),
+                    if (labeled.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      LabeledAddressPicker(
+                        strings: i18n.shared,
+                        entries: labeled,
+                        selected: address,
+                        onSelect: onPickLabeled,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             Container(
@@ -787,45 +791,42 @@ class _RecipientPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: BrandColors.surfaceTinted, shape: BoxShape.circle),
-              child: Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 15,
-                color: BrandColors.inkFaint,
-              ),
+        EmptyAddressRow(
+          mark: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: BrandColors.surfaceTinted, shape: BoxShape.circle),
+            child: Icon(
+              Icons.account_balance_wallet_outlined,
+              size: 15,
+              color: BrandColors.inkFaint,
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Text(
-                i18n.historyFilterRecipientAny,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: BrandColors.inkFaint,
-                ),
-              ),
+          ),
+          label: Text(
+            i18n.historyFilterRecipientAny,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: BrandColors.inkFaint,
             ),
+          ),
+          buttons: [
             MiniActionButton(
               bordered: true,
+              padding: 9,
               icon: Icons.content_paste_outlined,
               label: i18n.shared.sendPasteButton,
               onTap: onPaste,
             ),
-            if (Platform.isAndroid || Platform.isIOS) ...[
-              const SizedBox(width: 7),
+            if (Platform.isAndroid || Platform.isIOS)
               MiniActionButton(
                 bordered: true,
+                padding: 9,
                 icon: Icons.qr_code_scanner,
                 label: i18n.shared.sendScanButton,
                 onTap: onScan,
               ),
-            ],
           ],
         ),
         if (invalid) ...[
@@ -868,15 +869,10 @@ class _RecipientPanel extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                shortenMiddle(address!, head: 9, tail: 9),
-                semanticsLabel: spokenShortened(
-                  address!,
-                  i18n.shared.a11yAddressEnds,
-                  head: 9,
-                  tail: 9,
-                ),
+                shortAddress(address!),
+                semanticsLabel: shortAddressSpoken(address!, i18n.shared.a11yAddressEnds),
                 style: TextStyle(
-                  fontFamily: 'Ubuntu Mono',
+                  fontFamily: BrandFonts.mono,
                   fontSize: 11,
                   color: BrandColors.inkMuted,
                 ),
@@ -959,12 +955,7 @@ class _FilterPill extends StatelessWidget {
                 ),
                 child: Text(
                   '$count',
-                  style: TextStyle(
-                    fontFamily: 'Ubuntu Mono',
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg),
                 ),
               ),
             ],
@@ -984,7 +975,6 @@ class _FilterPill extends StatelessWidget {
 /// The inline multi-select dropdown for one filter: a card of checkbox rows
 /// (icon + name + count) with a Reset / Done footer.
 class _FilterPanel extends StatelessWidget {
-  final String header;
   final List<_Option> options;
   final bool Function(String value) isSelected;
   final double gutter;
@@ -993,7 +983,6 @@ class _FilterPanel extends StatelessWidget {
   final VoidCallback onDone;
 
   const _FilterPanel({
-    required this.header,
     required this.options,
     required this.isSelected,
     required this.gutter,
@@ -1027,17 +1016,15 @@ class _FilterPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-              child: SectionHeader(label: header, padding: EdgeInsets.zero),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  for (var i = 0; i < options.length; i++)
-                    _row(options[i], last: i == options.length - 1),
-                ],
+            FilterPanelBody(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < options.length; i++)
+                      _row(options[i], first: i == 0, last: i == options.length - 1),
+                  ],
+                ),
               ),
             ),
             Container(
@@ -1075,7 +1062,7 @@ class _FilterPanel extends StatelessWidget {
     );
   }
 
-  Widget _row(_Option opt, {required bool last}) {
+  Widget _row(_Option opt, {required bool first, required bool last}) {
     final selected = isSelected(opt.value);
     return Tappable(
       behavior: HitTestBehavior.opaque,
@@ -1087,7 +1074,8 @@ class _FilterPanel extends StatelessWidget {
             : BoxDecoration(
                 border: Border(bottom: BorderSide(color: BrandColors.surfaceTinted)),
               ),
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        // 14 around each line, a little less at the panel's own edges.
+        padding: EdgeInsets.only(top: first ? 10 : 14, bottom: last ? 10 : 14),
         child: Row(
           children: [
             _Check(selected: selected),
@@ -1103,14 +1091,7 @@ class _FilterPanel extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              '${opt.count}',
-              style: TextStyle(
-                fontFamily: 'Ubuntu Mono',
-                fontSize: 12,
-                color: BrandColors.inkMuted,
-              ),
-            ),
+            Text('${opt.count}', style: BrandText.caption),
           ],
         ),
       ),

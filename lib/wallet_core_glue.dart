@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import 'package:spice_wallet/app_version.dart' show appVersion;
 import 'package:spice_wallet/periodic_tasks.dart' show backgroundDispatcher;
 import 'package:spice_wallet/services/foreground_sync_service.dart' show foregroundSyncCallback;
 import 'package:spice_wallet/services/notifications_service.dart';
@@ -15,8 +16,10 @@ import 'package:wallet_infra/wallet_infra.dart' as wcore;
 import 'package:wallet_background/wallet_background.dart' show BackgroundSync, NotificationIcon;
 import 'package:wallet_fiat/wallet_fiat.dart' show FiatRates;
 import 'package:wallet_domain/wallet_domain.dart'
-    show WalletAppConfig, WalletManager, CryptoWallet, baseUnitsToDecimalString;
+    show WalletAppConfig, WalletManager, CryptoWallet, MoneroSeedCodec;
 import 'package:wallet_monero/wallet_monero.dart' show MoneroWallet, closeOrphanedMoneroWallets;
+import 'package:wallet_monero_oxide/wallet_monero_oxide.dart'
+    show OxideMoneroBackend, OxidePbkdf2, OxideSeedCodec;
 import 'package:wallet_bitcoin/wallet_bitcoin.dart' show BitcoinWallet, BitcoinTestnetWallet;
 import 'package:wallet_ethereum/wallet_ethereum.dart'
     show EthereumWallet, EthereumSepoliaWallet, DaiWallet, DaiSepoliaWallet;
@@ -25,6 +28,7 @@ import 'package:wallet_backup_platform/wallet_backup_platform.dart'
 import 'package:wallet_fhse/security_keys_ui.dart' show SecurityKeysUi, SecurityKeysUiConfig;
 import 'package:wallet_fhse/wallet_fhse.dart' show FhseNative, FhseWalletGuard;
 import 'package:wallet_openalias/wallet_openalias.dart' show resolveOpenAlias;
+import 'package:wallet_ui/wallet_ui.dart' show formatExactAmount;
 
 bool get _isMobile => Platform.isAndroid || Platform.isIOS;
 
@@ -44,7 +48,7 @@ const _baseUnitDecimals = <String, int>{
 /// The coins spice registers. A fresh list each call — [WalletManager] and each
 /// background isolate own their own instances.
 List<CryptoWallet> buildCoins() => [
-  MoneroWallet(),
+  newMoneroWallet(),
   BitcoinWallet(),
   BitcoinTestnetWallet(),
   EthereumWallet(),
@@ -64,9 +68,15 @@ void installWalletCore() {
 
   WalletAppConfig.install(WalletAppConfig.spice);
   CryptoWallet.aliasResolver = resolveOpenAlias;
+  // What wallet files' keys are derived with. No default: without this line
+  // nothing in the isolate could open one.
+  wcore.WalletFileCrypto.kdf = const OxidePbkdf2();
+  // Polyseed and Monero's 25-word seeds, from the library that restores them.
+  MoneroSeedCodec.current = const OxideSeedCodec();
   // Android: native Monero wallets an app isolate left open when it was
   // destroyed (swiped away) are closed by whoever takes over.
-  WalletManager.closeOrphanedWallets = closeOrphanedMoneroWallets;
+  WalletManager.closeOrphanedWallets = ({String? exceptToken}) =>
+      closeOrphanedMoneroWallets(exceptToken: exceptToken, backend: const OxideMoneroBackend());
 
   // Where the wallet password is generated (mobile and macOS) it is FHSE's
   // root, derived from the seed, and security keys can later take it out of
@@ -116,11 +126,16 @@ void installWalletCore() {
 
   CryptoWallet.incomingTxNotifier = (tx, coinSymbol) {
     final decimals = _baseUnitDecimals[coinSymbol] ?? 0;
-    final amount = double.tryParse(baseUnitsToDecimalString(tx.amountBaseUnits, decimals)) ?? 0;
-    void show() => NotificationService().showIncomingTxNotification(
-      title: 'Incoming transaction',
-      body: 'You received $amount $coinSymbol',
-    );
+    Future<void> show() async {
+      // A background run has its own isolate, which has not read them yet.
+      await wcore.NumberSeparators.load();
+      final amount = formatExactAmount(tx.amountBaseUnits, decimals, symbol: coinSymbol);
+      await NotificationService().showIncomingTxNotification(
+        title: 'Incoming transaction',
+        body: 'You received $amount',
+      );
+    }
+
     if (!_isMobile) {
       // Desktop has no notifications toggle (Android/iOS-only), so it always
       // shows an incoming-tx notification.
@@ -175,3 +190,14 @@ void installMetadataBackup() {
     ),
   );
 }
+
+/// The Monero network this build talks to: 0 mainnet (the default), 1 testnet,
+/// 2 stagenet. `--dart-define=MONERO_NETWORK=1` builds a testnet app.
+const int moneroNetworkType = int.fromEnvironment('MONERO_NETWORK');
+
+/// A [MoneroWallet] on the monero-oxide backend, for [moneroNetworkType].
+MoneroWallet newMoneroWallet() => MoneroWallet(
+  backend: const OxideMoneroBackend(),
+  networkTypeOverride: moneroNetworkType == 0 ? null : moneroNetworkType,
+  appVersion: appVersion,
+);

@@ -1,14 +1,13 @@
-// Desktop Send keeps a contact's name on that contact's own address only (MAGIC
-// Grants AI audit 2026-10-20, M-03). The desktop form keeps Paste beside the
-// contact card, and pressing it used to leave the contact's name over the
-// clipboard's address, through to the confirm sheet, while the tx paid the
-// clipboard's address. Switching the asset to another chain must still move a
-// picked contact to its address there.
+// Send keeps a contact's name on that contact's own address only. Paste after a
+// contact used to leave the contact's name over the clipboard's address, through
+// to the confirm sheet, while the tx paid the clipboard's address. Switching the
+// asset to another chain must still move a picked contact to its address there.
 //
 // Runs where the desktop form does: a Linux, macOS or Windows host
 // (`isDesktopLayout`). Nothing leaves the machine: Monero is wallet-core's
 // MoneroWallet on its FakeMoneroBackend, Bitcoin a stand-in wallet, and the
 // clipboard a mocked platform call.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,7 +25,13 @@ import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/screens/send.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart'
-    show BrandButton, ConfirmSendView, SendAmountCard, WalletUiLocalizations;
+    show
+        BrandButton,
+        ConfirmSendView,
+        SendAmountCard,
+        SendToCard,
+        WalletUiLocalizations,
+        shortAddress;
 
 /// A Bitcoin wallet with only what Send and the confirm sheet read. A real one
 /// would need keys and an Electrum server.
@@ -117,7 +122,7 @@ void main() {
   final onDesktop = Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
   setUpAll(() => WalletFileCrypto.kdf = const FastTestPbkdf2());
-  tearDownAll(() => WalletFileCrypto.kdf = const WebCryptoPbkdf2());
+  tearDownAll(() => WalletFileCrypto.kdf = null);
 
   setUp(() async {
     tmp = Directory.systemTemp.createTempSync('send_contact_paste');
@@ -129,7 +134,7 @@ void main() {
     backend = FakeMoneroBackend()
       ..addressValidator = ((a, _) => a.length == 95 && a.startsWith('4'));
     final monero = MoneroWallet(backend: backend);
-    backend.existingWalletPaths.add(await monero.walletPathForType('lws'));
+    backend.existingWalletPaths.add(await monero.resolveWalletPath());
     await monero.openExisting(password: 'pw');
     // 10 XMR spendable, so the form can be submitted.
     // ignore: invalid_use_of_protected_member
@@ -151,8 +156,6 @@ void main() {
     SharedPreferencesService.resetForTesting();
     tmp.deleteSync(recursive: true);
   });
-
-  String short(String a) => '${a.substring(0, 10)}…${a.substring(a.length - 12)}';
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 20; i++) {
@@ -225,7 +228,7 @@ void main() {
     await settle(tester);
   }
 
-  /// Enters 1 of the current coin and presses Send, which opens the confirm
+  /// Enters 1 of the current coin and presses Review, which opens the confirm
   /// sheet.
   Future<void> sendOne(WidgetTester tester) async {
     await tester.enterText(
@@ -243,12 +246,18 @@ void main() {
   Finder onConfirmSheet(Finder finder) =>
       find.descendant(of: find.byType(ConfirmSendView), matching: finder);
 
-  /// The address fields (not the amount) whose text is [text].
-  Iterable<TextField> addressFieldsWith(String text) => find
-      .byType(TextField)
-      .evaluate()
-      .map((e) => e.widget as TextField)
-      .where((f) => f.controller?.text == text);
+  Finder inTo(Finder finder) => find.descendant(of: find.byType(SendToCard), matching: finder);
+
+  /// Clears the contact with its ×, then pastes into the empty field.
+  Future<void> clearAndPaste(WidgetTester tester) async {
+    final paste = inTo(find.text(l10n(tester).shared.sendPasteButton));
+    expect(paste, findsNothing, reason: 'the contact takes the place of the field');
+    await tester.tap(inTo(find.byIcon(Icons.close)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(inTo(find.text('Alice')), findsNothing);
+    await tester.tap(paste);
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 
   Future<void> tearDownScreen(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
@@ -266,20 +275,16 @@ void main() {
       );
       if (viaPicker) await pickAlice(tester);
 
-      // Before: the contact card names Alice over her address, with Paste beside it.
+      // Before: the card names Alice over her address.
       expect(find.text('Alice'), findsOneWidget);
-      expect(find.text(short(alice)), findsOneWidget);
-      final paste = find.text(l10n(tester).shared.sendPasteButton);
-      expect(paste, findsOneWidget);
+      expect(find.text(shortAddress(alice)), findsOneWidget);
 
-      await tester.tap(paste);
-      await tester.pump(const Duration(milliseconds: 100));
+      await clearAndPaste(tester);
 
-      // After: the contact is gone and the card is the address field again,
-      // holding the clipboard's address.
+      // After: the clipboard's address, and no contact.
       expect(find.text('Alice'), findsNothing);
-      expect(find.text(short(alice)), findsNothing);
-      expect(addressFieldsWith(pasted), hasLength(1));
+      expect(find.text(shortAddress(alice)), findsNothing);
+      expect(inTo(find.text(shortAddress(pasted))), findsOneWidget);
 
       await sendOne(tester);
 
@@ -293,6 +298,28 @@ void main() {
       await tearDownScreen(tester);
     }, skip: !onDesktop);
   }
+
+  testWidgets('another address in the field ends the contact, however it got there', (
+    tester,
+  ) async {
+    await openSend(
+      tester,
+      SendScreenArgs(coinSymbol: 'XMR', destinationAddress: alice, contact: aliceContact),
+    );
+    expect(find.text('Alice'), findsOneWidget);
+
+    tester.widget<SendToCard>(find.byType(SendToCard)).controller.text = pasted;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Alice'), findsNothing);
+    expect(inTo(find.text(shortAddress(pasted))), findsOneWidget);
+
+    await sendOne(tester);
+
+    expect(backend.createTransactionRequests.last.destinations, [pasted]);
+    expect(find.text('(Alice)'), findsNothing);
+
+    await tearDownScreen(tester);
+  }, skip: !onDesktop);
 
   testWidgets('a contact with nothing pasted still names its address on the confirm sheet', (
     tester,
@@ -330,6 +357,75 @@ void main() {
     await tearDownScreen(tester);
   }, skip: !onDesktop);
 
+  testWidgets('a pasted OpenAlias name is looked up at once, before there is an amount', (
+    tester,
+  ) async {
+    await OpenAliasMode.clearnet.save();
+    var lookups = 0;
+    CryptoWallet.aliasResolver =
+        ({
+          required String alias,
+          required String network,
+          required String asset,
+          required int? socksPort,
+          String? nativeAsset,
+        }) async {
+          lookups++;
+          return alias == 'alice.example.com' ? ResolvedAlias(address: pasted) : null;
+        };
+    addTearDown(CryptoWallet.resetInjectablesForTesting);
+
+    await openSend(
+      tester,
+      SendScreenArgs(coinSymbol: 'XMR', destinationAddress: ''),
+      clipboard: 'alice.example.com',
+    );
+    final strings = l10n(tester).shared;
+    await tester.tap(find.text(strings.sendPasteButton));
+    await settle(tester);
+    expect(lookups, 1);
+    // The name stands for the address, as an address would, and the buttons go.
+    expect(find.text('alice.example.com'), findsOneWidget);
+    expect(inTo(find.byType(TextField)), findsNothing);
+    expect(find.text(strings.sendPasteButton), findsNothing);
+    await tearDownScreen(tester);
+
+    await openSend(
+      tester,
+      SendScreenArgs(coinSymbol: 'XMR', destinationAddress: ''),
+      clipboard: 'nobody.example.com',
+    );
+    await tester.tap(find.text(l10n(tester).shared.sendPasteButton));
+    await settle(tester);
+    expect(find.text(l10n(tester).shared.sendOpenAliasResolveError), findsOneWidget);
+    expect(inTo(find.byType(TextField)), findsOneWidget);
+    await tearDownScreen(tester);
+  }, skip: !onDesktop);
+
+  testWidgets('OpenAlias turned back on while Send is open brings the field back', (tester) async {
+    await OpenAliasMode.disabled.save();
+    await openSend(
+      tester,
+      SendScreenArgs(coinSymbol: 'XMR', destinationAddress: ''),
+      clipboard: 'alice.example.com',
+    );
+    expect(find.text(l10n(tester).shared.sendToHint), findsNothing);
+
+    // Settings opens over Send on desktop.
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push(
+        DialogRoute<void>(context: navigator.context, builder: (_) => const Text('settings')),
+      ),
+    );
+    await settle(tester);
+    await OpenAliasMode.torOnly.save();
+    navigator.pop();
+    await settle(tester);
+    expect(find.text(l10n(tester).shared.sendToHint), findsOneWidget);
+    await tearDownScreen(tester);
+  }, skip: !onDesktop);
+
   group('switching the asset to another chain', () {
     // From the multicoin home every asset is offered, so the chain can change.
     final fromHome = SendScreenArgs(coinSymbol: 'XMR', destinationAddress: '', allAssets: true);
@@ -337,12 +433,12 @@ void main() {
     testWidgets('moves a picked contact to its address there', (tester) async {
       await openSend(tester, fromHome);
       await pickAlice(tester);
-      expect(find.text(short(alice)), findsOneWidget);
+      expect(find.text(shortAddress(alice)), findsOneWidget);
 
       await selectBitcoin(tester);
 
       expect(find.text('Alice'), findsOneWidget);
-      expect(find.text(short(aliceBtc)), findsOneWidget);
+      expect(find.text(shortAddress(aliceBtc)), findsOneWidget);
 
       await sendOne(tester);
 
@@ -360,11 +456,10 @@ void main() {
       await selectBitcoin(tester);
       expect(find.text('Alice'), findsOneWidget);
 
-      await tester.tap(find.text(l10n(tester).shared.sendPasteButton));
-      await tester.pump(const Duration(milliseconds: 100));
+      await clearAndPaste(tester);
 
       expect(find.text('Alice'), findsNothing);
-      expect(addressFieldsWith(pastedBtc), hasLength(1));
+      expect(inTo(find.text(shortAddress(pastedBtc))), findsOneWidget);
 
       await sendOne(tester);
 

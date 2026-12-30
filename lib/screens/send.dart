@@ -17,7 +17,6 @@ import 'package:spice_wallet/screens/confirm_send.dart';
 import 'package:spice_wallet/screens/scan_qr.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
-import 'package:spice_wallet/util/format.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
 import 'package:wallet_infra/wallet_infra.dart' show StoreReview;
@@ -62,6 +61,11 @@ class SendScreen extends StatefulWidget {
 
 final domainRegex = RegExp(r'^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.[A-Za-z]{2,})+$');
 
+/// A payment as it is built: from which asset, to which address, and how much.
+/// The address is the one paid, never an OpenAlias name, which can answer with
+/// another one a moment later.
+typedef _Payment = ({String coinSymbol, String address, BigInt amount, bool sweepAll});
+
 class _SendScreenState extends State<SendScreen> {
   bool _isLoading = false;
   bool _isLoadingFees = false;
@@ -81,9 +85,12 @@ class _SendScreenState extends State<SendScreen> {
   /// Transactions built during fee calculation, kept so [_send] can reuse the
   /// selected one. Null entries where the fee came from an estimate instead.
   List<PendingTransaction?>? _feeTxs;
+
+  /// The payment that [_fees] and [_feeTxs] are for. [_send] takes one of those
+  /// transactions only for the very payment the confirm sheet is to show.
+  _Payment? _feesFor;
   int _selectedPriority = 1; // 0=Low, 1=Normal, 2=High
   int _feeCalculationCounter = 0;
-  String _lastFeeFetchKey = '';
   Timer? _feeDebounce;
   // Bumped on every fee-state change so the (separately-routed) priority
   // selector sheet can rebuild live via a ValueListenableBuilder.
@@ -99,6 +106,10 @@ class _SendScreenState extends State<SendScreen> {
   // doesn't repeat the network lookup. Output '' = failed/none.
   String _resolveCacheInput = '';
   String _resolveCacheOutput = '';
+
+  /// OpenAlias is turned off in Settings, so To offers no name to type.
+  bool _openAliasOff = false;
+  bool _isCurrent = false; // this route was on top at the last look
 
   String _coinSymbol = 'XMR';
   bool _argsLoaded = false;
@@ -158,6 +169,7 @@ class _SendScreenState extends State<SendScreen> {
       } on AliasLookupDisabledException {
         // Turned off in Settings: say so, and do not cache it, so turning it
         // back on takes effect here.
+        _openAliasOff = true;
         error = i18n.shared.sendOpenAliasDisabledError;
         cache = false;
       } catch (e) {
@@ -191,6 +203,11 @@ class _SendScreenState extends State<SendScreen> {
     _addressFocusNode.addListener(_onAddressFocusChanged);
   }
 
+  Future<void> _loadOpenAliasMode() async {
+    final off = await OpenAliasMode.load() == OpenAliasMode.disabled;
+    if (mounted && off != _openAliasOff) setState(() => _openAliasOff = off);
+  }
+
   @override
   void dispose() {
     _assetMenuTrigger.dispose();
@@ -222,6 +239,11 @@ class _SendScreenState extends State<SendScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Each time this comes back on top: Settings opens over it on desktop.
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (isCurrent && !_isCurrent) unawaited(_loadOpenAliasMode());
+    _isCurrent = isCurrent;
+
     if (_argsLoaded) return;
     _argsLoaded = true;
     final args = ModalRoute.of(context)!.settings.arguments as SendScreenArgs?;
@@ -266,6 +288,9 @@ class _SendScreenState extends State<SendScreen> {
     // rather than only on focus-loss.
     _destinationAddressController.text = text;
     _showInvalidAddressIfNeeded(text);
+    // A pasted name is whole, so it is looked up now, as one is that was typed
+    // and left: before an amount is, not in the middle of typing it.
+    if (domainRegex.hasMatch(text)) unawaited(_resolveDestinationAddress());
   }
 
   /// Sets the inline `Invalid <coin> address` error immediately for a pasted or
@@ -397,7 +422,7 @@ class _SendScreenState extends State<SendScreen> {
     return ContactPickerEntry<Contact>(
       value: contact,
       name: contact.name,
-      addressShort: enabled ? shortenMiddle(address, head: 8, tail: 10) : null,
+      addressShort: enabled ? shortAddress(address) : null,
       disabledReason: enabled ? null : i18n.sendContactNoAddress(chain.blockchainName),
       badgeCoinSymbol: badgeSymbol,
     );
@@ -463,17 +488,20 @@ class _SendScreenState extends State<SendScreen> {
     return true;
   }
 
-  Future<PendingTransaction?> _createTxForPriority(String destinationAddress, int priority) async {
-    final wallet = _wallet(context);
-    final amountUnits = _amount.baseUnits;
+  /// Builds [payment], whatever the form says by now.
+  Future<PendingTransaction?> _createTxForPriority(
+    CryptoWallet wallet,
+    _Payment payment,
+    int priority,
+  ) async {
     final maxRetries = 10;
 
     for (int i = 0; i < maxRetries; i++) {
       try {
         return await wallet.createTx(
-          destinationAddress,
-          amountUnits,
-          _isSweepAll,
+          payment.address,
+          payment.amount,
+          payment.sweepAll,
           priority: priority,
         );
       } catch (error) {
@@ -481,7 +509,8 @@ class _SendScreenState extends State<SendScreen> {
           return null;
         }
 
-        if (i == maxRetries - 1) {
+        // One that the user has to read about first fails as often as it is tried.
+        if (i == maxRetries - 1 || isAboutRefusedPayment(error)) {
           rethrow;
         }
       }
@@ -490,14 +519,38 @@ class _SendScreenState extends State<SendScreen> {
     throw Exception('Failed to create fee priority transaction after $maxRetries retries');
   }
 
+  /// Forgets the fees and what was built to find them, and whatever is still
+  /// being worked out.
+  void _dropFees() {
+    _feeCalculationCounter++;
+    _feesFor = null;
+    if (!mounted) return;
+    setState(() {
+      _isLoadingFees = false;
+      _feesInProgress = false;
+      _fees = null;
+      _feeTxs = null;
+    });
+    _feeRevision.value++;
+  }
+
   Future<void> _calculateFees() async {
-    final feeFetchKey = '${_destinationAddressController.text}-${_amount.coinText}';
+    // The form was checked just before, so a name's address is at hand.
+    final to = _destinationAddressController.text;
+    final destinationAddress = await _resolveAddressIfDomain(to);
+    if (!mounted || destinationAddress.isEmpty) return;
+    // Changed during a lookup all the same: that change has its own turn.
+    if (to != _destinationAddressController.text) return;
 
-    if (feeFetchKey == _lastFeeFetchKey) {
-      return;
-    }
-
-    _lastFeeFetchKey = feeFetchKey;
+    final wallet = _wallet(context);
+    final payment = (
+      coinSymbol: wallet.coinSymbol,
+      address: destinationAddress,
+      amount: _amount.baseUnits,
+      sweepAll: _isSweepAll,
+    );
+    if (payment == _feesFor) return;
+    _feesFor = payment;
 
     final i18n = AppLocalizations.of(context)!;
 
@@ -511,10 +564,6 @@ class _SendScreenState extends State<SendScreen> {
       _feeTxs = null;
     });
     _feeRevision.value++;
-
-    final wallet = _wallet(context);
-    final amountUnits = _amount.baseUnits;
-    final destinationAddress = await _resolveDestinationAddress();
 
     try {
       final fees = List<BigInt?>.filled(3, null);
@@ -532,12 +581,12 @@ class _SendScreenState extends State<SendScreen> {
 
         // Estimate a normal send cheaply; build the tx for a sweep or when no
         // estimate comes back, caching it for send to reuse.
-        BigInt? fee = _isSweepAll
+        BigInt? fee = payment.sweepAll
             ? null
-            : await wallet.estimateFee(destinationAddress, amountUnits, priority: idx + 1);
+            : await wallet.estimateFee(payment.address, payment.amount, priority: idx + 1);
         PendingTransaction? tx;
         if (fee == null) {
-          tx = await _createTxForPriority(destinationAddress, idx + 1);
+          tx = await _createTxForPriority(wallet, payment, idx + 1);
           fee = tx?.feeBaseUnits;
         }
         builtTxs[idx] = tx;
@@ -573,12 +622,15 @@ class _SendScreenState extends State<SendScreen> {
       }
     } catch (error) {
       if (currentRequest == _feeCalculationCounter && mounted) {
+        // So that the same payment can be asked about again.
+        _feesFor = null;
         setState(() {
           _isLoadingFees = false;
           _feesInProgress = false;
         });
         _feeRevision.value++;
 
+        // What the user has to read before they pay again comes when they send.
         showBrandToast(context, i18n.shared.sendFailedToGetFeesError);
       }
     }
@@ -608,6 +660,7 @@ class _SendScreenState extends State<SendScreen> {
     // Read with the text: the form can change while the tx is being built.
     final contact = _selectedContact;
     final amountUnits = _amount.baseUnits;
+    final sweepAll = _isSweepAll;
     String destinationAddress = '';
     String? destinationOpenAlias;
 
@@ -619,26 +672,24 @@ class _SendScreenState extends State<SendScreen> {
     }
 
     try {
-      PendingTransaction tx;
-
-      // Keyed on the text resolved above, not the field's text now: the field
-      // can change during that lookup, and a tx cached for its new text would
-      // pay an address other than the one the confirm sheet shows.
-      final currentFeeFetchKey = '$destinationAddressUnresolved-${_amount.coinText}';
-      final cachedTx = _feeTxs != null && _feeTxs!.length > _selectedPriority
-          ? _feeTxs![_selectedPriority]
-          : null;
-
-      if (currentFeeFetchKey == _lastFeeFetchKey && cachedTx != null) {
-        tx = cachedTx;
-      } else {
-        tx = await wallet.createTx(
-          destinationAddress,
-          amountUnits,
-          _isSweepAll,
-          priority: _selectedPriority + 1,
-        );
-      }
+      // One built for its fee will do if it is this very payment. Compared by the
+      // address about to be shown, not by what To says: a name can have answered
+      // with another address since.
+      final payment = (
+        coinSymbol: wallet.coinSymbol,
+        address: destinationAddress,
+        amount: amountUnits,
+        sweepAll: sweepAll,
+      );
+      final built = payment == _feesFor ? _feeTxs?.elementAtOrNull(_selectedPriority) : null;
+      final tx =
+          built ??
+          await wallet.createTx(
+            destinationAddress,
+            amountUnits,
+            sweepAll,
+            priority: _selectedPriority + 1,
+          );
 
       if (!mounted) return;
       setState(() {
@@ -668,7 +719,16 @@ class _SendScreenState extends State<SendScreen> {
                 ? _amount.fiatMinorUnits
                 : null,
           ),
+          onSending: () {
+            if (mounted) setState(() => _isLoading = true);
+          },
         );
+        if (result == ConfirmSendResult.buildAgain && mounted) {
+          // What was built before a refusal need not exclude the payment that was
+          // refused, and the wallet would not send it; what is built now does.
+          _feesFor = null;
+          unawaited(_calculateFeesIfValid());
+        }
         if (result == ConfirmSendResult.sent) {
           // The send went through: ask for a store review on a later launch.
           unawaited(StoreReview.markEligible());
@@ -706,7 +766,17 @@ class _SendScreenState extends State<SendScreen> {
           });
         }
       } else {
-        showBrandToast(context, i18n.shared.txBuildFailureMessage(error));
+        setState(() {
+          _isLoading = false;
+        });
+        await showTxBuildFailure(context, i18n.shared, error);
+        if (!mounted) return;
+        if (isAboutRefusedPayment(error)) {
+          // Read now, so the wallet can build again; the fees as well, which Max
+          // has from builds that stopped too.
+          _feesFor = null;
+          unawaited(_calculateFeesIfValid());
+        }
       }
     }
 
@@ -746,9 +816,9 @@ class _SendScreenState extends State<SendScreen> {
     if (text == _lastAddressText) return;
     _lastAddressText = text;
 
-    // Anything but the contact's own address in the field (Paste on desktop,
-    // where the pill stays beside the contact card) ends the contact: the card
-    // turns back into the address field, and no name reaches the confirm sheet.
+    // Anything but the contact's own address in the field ends the contact,
+    // however it got there: no name may reach the confirm sheet over an address
+    // that is not theirs.
     // _selectAsset switches the asset before it moves the contact to the new
     // chain's address, so a moved contact matches here.
     final contact = _selectedContact;
@@ -763,21 +833,16 @@ class _SendScreenState extends State<SendScreen> {
       setState(() => _destinationAddressError = '');
     }
 
+    // They were for another address, even if the same name comes back.
+    _dropFees();
+
     final isOpenAliasDomain = domainRegex.hasMatch(text) && _wallet(context).aliasAsset.isNotEmpty;
 
     // While the user is actively typing a domain, defer the (network) OpenAlias
-    // resolution until the field unfocuses. Just clear fees + disable send.
+    // resolution until the field unfocuses. Just disable send.
     if (isOpenAliasDomain && _addressFocusNode.hasFocus) {
       _feeDebounce?.cancel();
-      _feeCalculationCounter++;
-      setState(() {
-        _fees = null;
-        _feeTxs = null;
-        _isLoadingFees = false;
-        _feesInProgress = false;
-        _formValid = false;
-      });
-      _feeRevision.value++;
+      setState(() => _formValid = false);
       return;
     }
 
@@ -815,18 +880,8 @@ class _SendScreenState extends State<SendScreen> {
     final amountUnits = _amount.baseUnits;
 
     if (amountUnits <= BigInt.zero || (_compareAmountToBalance(wallet) ?? 1) > 0) {
-      _feeCalculationCounter++;
-      _lastFeeFetchKey = '';
-      if (mounted) {
-        setState(() {
-          _isLoadingFees = false;
-          _feesInProgress = false;
-          _fees = null;
-          _feeTxs = null;
-          _formValid = false;
-        });
-        _feeRevision.value++;
-      }
+      _dropFees();
+      if (mounted) setState(() => _formValid = false);
       return;
     }
 
@@ -863,66 +918,82 @@ class _SendScreenState extends State<SendScreen> {
     }
 
     return SendView(
-      labels: SendLabels(
-        title: i18n.shared.sendTitle,
-        toLabel: i18n.shared.sendToLabel,
-        amount: i18n.shared.amount,
-        priorityHeading: i18n.shared.sendPriorityHeading,
-        networkFee: i18n.shared.sendNetworkFee,
-        sendButton: i18n.shared.sendSendButton,
-        cancel: i18n.shared.cancel,
-        pasteButton: i18n.shared.sendPasteButton,
-        scanButton: i18n.shared.sendScanButton,
-        contactsButton: i18n.shared.sendContactsButton,
-        maxButton: i18n.shared.sendMaxButton,
-        // Anchor the label to the settlement chain, not the asset — a DAI send
-        // goes to an "Ethereum address", not a "Dai address".
-        addressHint: i18n.sendAddressHint(chainNameOf(walletManager, wallet)),
-        priorityLabels: [
-          i18n.shared.sendPriorityLow,
-          i18n.shared.sendPriorityNormal,
-          i18n.shared.sendPriorityHigh,
-        ],
-        switchUnit: i18n.shared.sendSwitchUnit,
-      ),
+      labels: _labels(i18n, wallet),
       onBack: () => Navigator.pop(context),
-      assetSection: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeader(
-            label: i18n.sendFromLabel,
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-          ),
-          _fromCard(
-            wallet,
-            _allAssets ? sendableAssets(walletManager) : assetsOnChainOf(walletManager, wallet),
-            fiatRate,
-          ),
-        ],
+      assetSection: _fromCard(
+        wallet,
+        _allAssets ? sendableAssets(walletManager) : assetsOnChainOf(walletManager, wallet),
+        fiatRate,
       ),
-      addressController: _destinationAddressController,
-      addressFocusNode: _addressFocusNode,
-      addressError: _destinationAddressError,
-      openAliasResolving: _openAliasResolving > 0,
-      onPaste: _pasteAddressFromClipboard,
-      onScan: _scanQrCode,
-      onPickContact: _showContactPicker,
-      contactName: _selectedContact?.name,
-      contactAddressShort: _selectedContact != null
-          ? shortenMiddle(_destinationAddressController.text, head: 8, tail: 10)
-          : null,
-      onClearContact: _clearSelectedContact,
-      amount: _amount,
-      amountError: _amountError,
-      onMax: _setBalanceAsSendAmount,
-      selectedPriority: _selectedPriority,
-      onSelectPriority: _setPriority,
-      feeValue: _feeValue(wallet, quote),
+      toCard: _toCard(i18n, wallet),
+      amountCard: _amountCard(i18n),
+      priorityCard: _priorityCard(i18n, wallet, quote),
       onCancel: () => Navigator.pop(context),
       onSend: (_formValid && _openAliasResolving == 0 && !_isLoading) ? _send : null,
       sendLoading: _isLoading,
     );
   }
+
+  SendLabels _labels(AppLocalizations i18n, CryptoWallet wallet) => SendLabels(
+    title: i18n.shared.sendTitle,
+    toLabel: i18n.shared.sendToLabel,
+    amount: i18n.shared.amount,
+    priorityHeading: i18n.shared.sendPriorityHeading,
+    networkFee: i18n.shared.sendNetworkFee,
+    sendButton: i18n.shared.sendSendButton,
+    cancel: i18n.shared.cancel,
+    pasteButton: i18n.shared.sendPasteButton,
+    scanButton: i18n.shared.sendScanButton,
+    contactsButton: i18n.shared.sendContactsButton,
+    maxButton: i18n.shared.sendMaxButton,
+    // The testnet coins have no OpenAlias records.
+    addressHint: wallet.aliasAsset.isEmpty || _openAliasOff ? null : i18n.shared.sendToHint,
+    priorityLabels: [
+      i18n.shared.sendPriorityLow,
+      i18n.shared.sendPriorityNormal,
+      i18n.shared.sendPriorityHigh,
+    ],
+    switchUnit: i18n.shared.sendSwitchUnit,
+  );
+
+  // The same three cards on the phone and on desktop.
+
+  Widget _toCard(AppLocalizations i18n, CryptoWallet wallet) => SendToCard(
+    labels: _labels(i18n, wallet),
+    controller: _destinationAddressController,
+    focusNode: _addressFocusNode,
+    isAddress: wallet.isAddressValid,
+    openAlias: _resolveCacheOutput.isEmpty ? null : _resolveCacheInput,
+    resolving: _openAliasResolving > 0,
+    coinSymbol: wallet.coinSymbol,
+    iconAsset: wallet.iconAsset,
+    contactName: _selectedContact?.name,
+    error: _destinationAddressError,
+    onPaste: _pasteAddressFromClipboard,
+    onScan: isDesktop ? null : _scanQrCode,
+    onPickContact: _showContactPicker,
+    onClear: _clearSelectedContact,
+    wide: isDesktop,
+  );
+
+  Widget _amountCard(AppLocalizations i18n) => SendAmountCard(
+    label: i18n.shared.amount,
+    amount: _amount,
+    error: _amountError,
+    maxLabel: i18n.shared.sendMaxButton,
+    switchUnitLabel: i18n.shared.sendSwitchUnit,
+    onMax: _setBalanceAsSendAmount,
+    wide: isDesktop,
+  );
+
+  Widget _priorityCard(AppLocalizations i18n, CryptoWallet wallet, FiatQuote? quote) =>
+      SendPriorityCard(
+        labels: _labels(i18n, wallet),
+        selected: _selectedPriority,
+        onSelect: _setPriority,
+        feeValue: _feeValue(wallet, quote),
+        wide: isDesktop,
+      );
 
   // ----- Desktop two-column form -----
 
@@ -959,7 +1030,7 @@ class _SendScreenState extends State<SendScreen> {
                   Text(
                     _backLabel ?? wallet.blockchainName,
                     style: TextStyle(
-                      fontFamily: 'Ubuntu',
+                      fontFamily: BrandFonts.text,
                       fontSize: 12.5,
                       height: 1,
                       fontWeight: FontWeight.w500,
@@ -992,57 +1063,21 @@ class _SendScreenState extends State<SendScreen> {
     FiatQuote? quote,
     bool canSend,
   ) {
-    final addressHint = i18n.sendAddressHint(chainNameOf(context.read<WalletManager>(), wallet));
     final formColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _dField(i18n.sendFromLabel, _fromCard(wallet, assets, fiatRate)),
+        _fromCard(wallet, assets, fiatRate),
         const SizedBox(height: 16),
-        _dField(i18n.shared.sendToLabel, _dToCard(addressHint, i18n)),
-        if (_destinationAddressError.isNotEmpty) _dError(_destinationAddressError),
+        _toCard(i18n, wallet),
         const SizedBox(height: 16),
-        _dField(i18n.shared.amount, _dAmountCard()),
-        if (_amountError.isNotEmpty) _dError(_amountError),
+        _amountCard(i18n),
       ],
     );
     final sideColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _dField(
-          i18n.shared.sendPriorityHeading,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              BrandSegmented(
-                labels: [
-                  i18n.shared.sendPriorityLow,
-                  i18n.shared.sendPriorityNormal,
-                  i18n.shared.sendPriorityHigh,
-                ],
-                selectedIndex: _selectedPriority,
-                onSelect: _setPriority,
-              ),
-              const SizedBox(height: 12),
-              MergeSemantics(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      i18n.shared.sendNetworkFee,
-                      style: TextStyle(
-                        fontFamily: 'Ubuntu',
-                        fontSize: 12.5,
-                        color: BrandColors.inkMuted,
-                      ),
-                    ),
-                    _feeValue(wallet, quote),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
+        _priorityCard(i18n, wallet, quote),
+        const SizedBox(height: 32),
         BrandButton(
           label: i18n.shared.sendSendButton,
           loading: _isLoading,
@@ -1054,7 +1089,7 @@ class _SendScreenState extends State<SendScreen> {
         Text(
           i18n.sendIrreversibleNote,
           style: TextStyle(
-            fontFamily: 'Ubuntu',
+            fontFamily: BrandFonts.text,
             fontSize: 12,
             height: 1.6,
             color: BrandColors.inkMuted,
@@ -1086,177 +1121,6 @@ class _SendScreenState extends State<SendScreen> {
     );
   }
 
-  Widget _dField(String caption, Widget child) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text(caption.toUpperCase(), semanticsLabel: caption, style: BrandText.section),
-      ),
-      const SizedBox(height: 8),
-      child,
-    ],
-  );
-
-  // Spoken when it appears or changes.
-  Widget _dError(String text) => Padding(
-    padding: const EdgeInsets.only(top: 8, left: 2),
-    child: Semantics(
-      container: true,
-      liveRegion: true,
-      child: Text(text, style: BrandText.caption.copyWith(color: BrandColors.error)),
-    ),
-  );
-
-  Widget _dCard({required Widget child}) => Container(
-    decoration: BoxDecoration(
-      color: BrandColors.card,
-      border: Border.all(color: BrandColors.border),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-    child: child,
-  );
-
-  Widget _dToCard(String addressHint, AppLocalizations i18n) {
-    final contact = _selectedContact;
-    return _dCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (contact != null)
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        contact.name,
-                        style: TextStyle(
-                          fontFamily: 'Ubuntu',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: BrandColors.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        shortenMiddle(_destinationAddressController.text, head: 10, tail: 12),
-                        semanticsLabel: spokenShortened(
-                          _destinationAddressController.text,
-                          i18n.shared.a11yAddressEnds,
-                          head: 10,
-                          tail: 12,
-                        ),
-                        style: TextStyle(
-                          fontFamily: 'Ubuntu Mono',
-                          fontSize: 12,
-                          color: BrandColors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.close,
-                    size: 18,
-                    color: BrandColors.inkMuted,
-                    semanticLabel: i18n.shared.a11yClear,
-                  ),
-                  onPressed: _clearSelectedContact,
-                ),
-              ],
-            )
-          else
-            // Named by the caption above it, not only by the placeholder.
-            Semantics(
-              label: i18n.shared.sendToLabel,
-              child: TextField(
-                controller: _destinationAddressController,
-                focusNode: _addressFocusNode,
-                minLines: 1,
-                maxLines: 2,
-                style: TextStyle(
-                  fontFamily: 'Ubuntu Mono',
-                  fontSize: 13.5,
-                  height: 1.6,
-                  color: BrandColors.ink,
-                ),
-                decoration: InputDecoration.collapsed(
-                  hintText: addressHint,
-                  hintStyle: TextStyle(
-                    fontFamily: 'Ubuntu Mono',
-                    fontSize: 13.5,
-                    height: 1.6,
-                    color: BrandColors.inkFaint,
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _dPill(Icons.content_paste, i18n.shared.sendPasteButton, _pasteAddressFromClipboard),
-              const SizedBox(width: 8),
-              _dPill(Icons.people_outline, i18n.shared.sendContactsButton, _showContactPicker),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dAmountCard() {
-    final i18n = AppLocalizations.of(context)!;
-    return _dCard(
-      child: ListenableBuilder(
-        listenable: _amount,
-        builder: (_, _) => SendAmountCard(
-          amount: _amount,
-          maxLabel: i18n.shared.sendMaxButton,
-          switchUnitLabel: i18n.shared.sendSwitchUnit,
-          onMax: _setBalanceAsSendAmount,
-        ),
-      ),
-    );
-  }
-
-  Widget _dPill(IconData icon, String label, VoidCallback onTap) => Material(
-    color: BrandColors.surfaceSunken,
-    borderRadius: BorderRadius.circular(11),
-    child: Semantics(
-      container: true,
-      button: true,
-      child: InkWell(
-        mouseCursor: WidgetStateMouseCursor.clickable,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: BrandColors.primaryDeep),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'Ubuntu',
-                  fontSize: 12.5,
-                  height: 1,
-                  fontWeight: FontWeight.w500,
-                  color: BrandColors.primaryDeep,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _fromCard(CryptoWallet wallet, List<CryptoWallet> assets, FiatRateModel fiatRate) {
     final canChoose = assets.length > 1;
     final card = AnimatedContainer(
@@ -1272,19 +1136,33 @@ class _SendScreenState extends State<SendScreen> {
         ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ExcludeSemantics(
-            child: CoinMark(coinSymbol: wallet.coinSymbol, iconAsset: wallet.iconAsset, size: 32),
+          SectionHeader(
+            label: AppLocalizations.of(context)!.sendFromLabel,
+            icon: HeadingIcons.wallet,
+            padding: const EdgeInsets.only(bottom: 9),
           ),
-          const SizedBox(width: 12),
-          Expanded(child: _assetLabel(wallet)),
-          if (canChoose)
-            AnimatedRotation(
-              turns: _assetMenuOpen ? 0.5 : 0,
-              duration: BrandMotion.transition,
-              child: Icon(Icons.keyboard_arrow_down, size: 20, color: BrandColors.inkMuted),
-            ),
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: CoinMark(
+                  coinSymbol: wallet.coinSymbol,
+                  iconAsset: wallet.iconAsset,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _assetLabel(wallet)),
+              if (canChoose)
+                AnimatedRotation(
+                  turns: _assetMenuOpen ? 0.5 : 0,
+                  duration: BrandMotion.transition,
+                  child: Icon(Icons.keyboard_arrow_down, size: 20, color: BrandColors.inkMuted),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -1393,6 +1271,8 @@ class _SendScreenState extends State<SendScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
                 child: Row(
                   children: [
+                    RadioDot(selected: selected, size: 20),
+                    const SizedBox(width: 19),
                     ExcludeSemantics(
                       child: CoinMark(
                         coinSymbol: asset.coinSymbol,
@@ -1418,7 +1298,7 @@ class _SendScreenState extends State<SendScreen> {
                           Text(
                             subtitle,
                             style: TextStyle(
-                              fontFamily: 'Ubuntu Mono',
+                              fontFamily: BrandFonts.mono,
                               fontSize: 11.5,
                               height: 1.3,
                               color: BrandColors.inkMuted,
@@ -1433,19 +1313,15 @@ class _SendScreenState extends State<SendScreen> {
                       excluding: fiat == null,
                       child: Text(
                         fiat != null
-                            ? '${quote!.currency.symbol}${NumberFormat('#,##0').format(fiat)}'
+                            ? '${quote!.currency.symbol}${userNumber(NumberFormat('0').format(fiat))}'
                             : '—',
                         style: TextStyle(
-                          fontFamily: 'Ubuntu Mono',
+                          fontFamily: BrandFonts.mono,
                           fontSize: 13,
                           color: BrandColors.inkMuted,
                         ),
                       ),
                     ),
-                    if (selected) ...[
-                      const SizedBox(width: 8),
-                      Icon(Icons.check, size: 18, color: BrandColors.primary),
-                    ],
                   ],
                 ),
               ),
@@ -1481,7 +1357,7 @@ class _SendScreenState extends State<SendScreen> {
           // The dash stands for a balance not loaded yet.
           semanticsLabel: units == null ? i18n.shared.a11yLoading : null,
           style: TextStyle(
-            fontFamily: 'Ubuntu Mono',
+            fontFamily: BrandFonts.mono,
             fontSize: 11.5,
             height: 1.3,
             color: BrandColors.inkMuted,
@@ -1507,15 +1383,10 @@ class _SendScreenState extends State<SendScreen> {
       _destinationAddressError = '';
       _coinSymbol = coinSymbol;
       _isSweepAll = false;
-      _fees = null;
-      _feeTxs = null;
-      _isLoadingFees = false;
-      _feesInProgress = false;
       _formValid = false;
       _amountError = '';
-      _lastFeeFetchKey = '';
     });
-    _feeCalculationCounter++;
+    _dropFees();
     final wallet = _wallet(context);
     final chain = chainSymbolOf(wallet);
     if (chain != previousChain) {
@@ -1549,10 +1420,7 @@ class _SendScreenState extends State<SendScreen> {
       );
     }
     if (feeUnits == null) {
-      return Text(
-        '—',
-        style: TextStyle(fontFamily: 'Ubuntu Mono', fontSize: 12, color: BrandColors.inkMuted),
-      );
+      return Text('—', style: BrandText.caption);
     }
     final fee = displayAmount(feeUnits, wallet.feeBaseUnitDecimals);
     // A fee from a transaction already built (BTC, ETH, tokens, a Monero Max)
@@ -1563,13 +1431,13 @@ class _SendScreenState extends State<SendScreen> {
         : null;
     final feeStr = builtTx != null
         ? formatExactAmount(feeUnits, wallet.feeBaseUnitDecimals, symbol: wallet.feeCoinSymbol)
-        : '~${fee.toStringAsFixed(5)} ${wallet.feeCoinSymbol}';
+        : '~${userNumber(fee.toStringAsFixed(5))} ${wallet.feeCoinSymbol}';
     final feeFiat = (quote != null && !wallet.feeIsForeign)
         ? ' · ${formatFiat(fee * quote.rate, quote.currency)}'
         : '';
     return Text(
       '$feeStr$feeFiat',
-      style: TextStyle(fontFamily: 'Ubuntu Mono', fontSize: 12, color: BrandColors.inkMuted),
+      style: TextStyle(fontFamily: BrandFonts.mono, fontSize: 12, color: BrandColors.inkMuted),
     );
   }
 }

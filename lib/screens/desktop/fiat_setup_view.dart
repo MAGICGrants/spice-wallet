@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:spice_wallet/screens/desktop/onboarding_steps.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
@@ -40,7 +39,7 @@ class DesktopFiatSetupView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DesktopOnboardingScaffold(
-      logo: SvgPicture.asset('assets/spice-mark.svg', height: 52, excludeFromSemantics: true),
+      logo: onboardingLogo(),
       title: labels.title,
       description: labels.subtitle,
       step: 2,
@@ -80,88 +79,16 @@ class DesktopFiatSetupView extends StatelessWidget {
             description: labels.disabledDesc,
             onTap: () => onModeChanged(_disabled),
           ),
-          const SizedBox(height: 26),
-          Semantics(
-            header: true,
-            child: Text(
-              labels.currencyLabel,
-              style: TextStyle(
-                fontFamily: 'Ubuntu',
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: BrandColors.inkMuted,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in currencies)
-                _CurrencyChip(
-                  code: c.code,
-                  symbol: c.symbol,
-                  selected: c.code == currency,
-                  onTap: () => onCurrencyChanged(c.code),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CurrencyChip extends StatelessWidget {
-  final String code;
-  final String symbol;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CurrencyChip({
-    required this.code,
-    required this.symbol,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tappable(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      selected: selected,
-      focusRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: BrandColors.card,
-          border: Border.all(
-            color: selected ? BrandColors.primary : BrandColors.border,
-            width: selected ? 1.5 : 1,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              code,
-              style: TextStyle(
-                fontFamily: 'Ubuntu',
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: selected ? BrandColors.primary : BrandColors.ink,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              symbol,
-              style: TextStyle(fontFamily: 'Ubuntu', fontSize: 13, color: BrandColors.inkFaint),
+          if (modeIndex != _disabled) ...[
+            const SizedBox(height: 24),
+            FiatCurrencyBox(
+              label: labels.currencyLabel,
+              currencies: currencies,
+              currency: currency,
+              onChanged: onCurrencyChanged,
             ),
           ],
-        ),
+        ],
       ),
     );
   }

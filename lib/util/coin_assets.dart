@@ -21,12 +21,6 @@ List<CryptoWallet> chainAssets(WalletManager manager, CryptoWallet chain) => [
 String chainSymbolOf(CryptoWallet wallet) =>
     wallet is Erc20ChainWallet ? wallet.parentCoinSymbol : wallet.coinSymbol;
 
-/// The display name of the chain a wallet settles on — "Ethereum" for DAI, so
-/// address labels anchor to the network, not the token. Falls back to the
-/// wallet's own name if the chain coin isn't registered.
-String chainNameOf(WalletManager manager, CryptoWallet wallet) =>
-    manager.getWallet(chainSymbolOf(wallet))?.blockchainName ?? wallet.blockchainName;
-
 /// Every asset selectable on this wallet's chain (chain coin + its tokens),
 /// whether [wallet] is the chain coin or one of its tokens. A single-element
 /// list means the chain has no tokens (no asset picker needed).
@@ -35,25 +29,31 @@ List<CryptoWallet> assetsOnChainOf(WalletManager manager, CryptoWallet wallet) {
   return chain == null ? [wallet] : chainAssets(manager, chain);
 }
 
-int _configuredFirst(CryptoWallet a, CryptoWallet b) {
-  final ac = a.connectionAddress.isNotEmpty;
-  final bc = b.connectionAddress.isNotEmpty;
-  return ac == bc ? 0 : (ac ? -1 : 1);
-}
+/// The chains in the order every list has them: by name.
+List<CryptoWallet> _listedChains(WalletManager manager) =>
+    manager.allWallets.where((w) => !isTokenWallet(w)).toList()
+      ..sort((a, b) => a.blockchainName.compareTo(b.blockchainName));
 
-/// Assets selectable when Send is entered from the multicoin home: every chain
-/// coin and its tokens, configured chains first.
-List<CryptoWallet> sendableAssets(WalletManager manager) {
-  final chains = manager.allWallets.where((w) => !isTokenWallet(w)).toList()
-    ..sort(_configuredFirst);
-  return [for (final chain in chains) ...chainAssets(manager, chain)];
-}
+/// Every coin in the order every list has them: the chains by name (Bitcoin,
+/// Ethereum, Monero), each with its tokens right after it.
+List<CryptoWallet> listedCoins(WalletManager manager) => [
+  for (final chain in _listedChains(manager)) ...chainAssets(manager, chain),
+];
 
 /// Chains selectable when Receive is entered from the multicoin home. One per
 /// blockchain — a token is received at its chain's address, so it isn't listed
 /// separately. Configured chains first.
-List<CryptoWallet> receivableChains(WalletManager manager) =>
-    manager.allWallets.where((w) => !isTokenWallet(w)).toList()..sort(_configuredFirst);
+List<CryptoWallet> receivableChains(WalletManager manager) {
+  final chains = _listedChains(manager);
+  bool configured(CryptoWallet w) => w.connectionAddress.isNotEmpty;
+  return [...chains.where(configured), ...chains.where((w) => !configured(w))];
+}
+
+/// Assets selectable when Send is entered from the multicoin home: every chain
+/// coin and its tokens, configured chains first.
+List<CryptoWallet> sendableAssets(WalletManager manager) => [
+  for (final chain in receivableChains(manager)) ...chainAssets(manager, chain),
+];
 
 /// Sum of a wallet's own unlocked fiat plus that of its tokens, in [fiatRateFor]
 /// units. Returns null only when nothing can be priced yet.

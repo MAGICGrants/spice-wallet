@@ -1,7 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
@@ -9,7 +8,6 @@ import 'package:spice_wallet/l10n/shared_strings.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/util/secure_screen.dart';
-import 'package:spice_wallet/widgets/seed_grid.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
 import 'package:wallet_fhse/security_keys_ui.dart' show passAppLock;
@@ -101,8 +99,7 @@ class _RevealSeedScreenState extends State<RevealSeedScreen> with SecureScreenMi
             SeedBirthdayCard(
               label: i18n.shared.generateSeedBirthdayLabel,
               reason: i18n.shared.generateSeedBirthdayReason,
-              value: DateFormat.yMMM(Localizations.localeOf(context).toString())
-                  .format(_restoreDate!),
+              value: formatMonth(_restoreDate!, locale: dateLocaleOf(context)),
             ),
           ),
         ],

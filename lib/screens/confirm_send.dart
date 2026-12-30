@@ -47,18 +47,26 @@ const _highFeeThreshold = 0.10;
 /// Outcome of the confirm-send flow, so the caller can route and message each
 /// case distinctly. [unresolved] is a broadcast whose reply was lost: the tx is
 /// recorded and may be in the network, so it is terminal (route home) but must
-/// not read as a clean "Sent!".
-enum ConfirmSendResult { sent, unresolved, cancelled }
+/// not read as a clean "Sent!". After [buildAgain] the form stays, and what it
+/// had built is not to be used: the server said it refused this payment, which
+/// the next one has to exclude, or the wallet stopped it because of an earlier
+/// payment. [cancelled] is also a payment that never reached the server: nothing
+/// was sent, the user has been told, and the form can send what it has built.
+enum ConfirmSendResult { sent, unresolved, buildAgain, cancelled }
 
 /// Presents the "Confirm Send" review as the shared brand bottom sheet. Builds
 /// the display strings + high-fee flag from the wallet/tx + fiat rate, then
 /// delegates to the shared [shared.showConfirmSendSheet] with `onConfirm` =
 /// Spice's own `commitTx`. On an unresolved broadcast the confirm sheet closes
 /// and a warning sheet is shown instead.
+///
+/// [onSending] is called when the payment goes out, for the form underneath to
+/// take no other until this returns.
 Future<ConfirmSendResult> showConfirmSendSheet(
   BuildContext context,
-  ConfirmSendScreenArgs args,
-) async {
+  ConfirmSendScreenArgs args, {
+  VoidCallback? onSending,
+}) async {
   final i18n = AppLocalizations.of(context)!;
   final manager = Provider.of<WalletManager>(context, listen: false);
   final fiatRate = Provider.of<FiatRateModel>(context, listen: false);
@@ -90,12 +98,50 @@ Future<ConfirmSendResult> showConfirmSendSheet(
   // The fee is in ETH for tokens; its fiat can't use the token's rate, so omit it.
   final networkFeeFiat = coinRate != null && !feeIsForeign ? fee * coinRate : null;
 
+  // Every digit, straight from base units: the confirm sheet never rounds.
+  final amountText = wallet == null
+      ? '0 $coinSymbol'
+      : shared.formatExactAmount(
+          args.tx.amountBaseUnits,
+          wallet.baseUnitDecimals,
+          symbol: coinSymbol,
+        );
+  String fiatText(BigInt minorUnits) => shared.formatFiat(
+    minorUnits.toDouble() / math.pow(10, quote!.currency.decimals),
+    quote.currency,
+  );
+  // One coin pays for both: the exact sum. A token's fee is in another coin, so
+  // the two add up only in fiat, and only with a price for each. In fiat it is
+  // the sum of the two figures above it, each rounded as it is shown.
+  final totalText = wallet == null || feeIsForeign
+      ? null
+      : shared.formatExactAmount(
+          args.tx.amountBaseUnits + args.tx.feeBaseUnits,
+          wallet.baseUnitDecimals,
+          symbol: coinSymbol,
+        );
+  final feeQuote = fiatRate.quoteFor(feeSymbol);
+  final totalFiatMinor = amountFiatMinor == null || feeQuote == null || wallet == null
+      ? null
+      : amountFiatMinor +
+            baseUnitsToFiatMinor(
+              args.tx.feeBaseUnits,
+              feeQuote.rate,
+              coinDecimals: wallet.feeBaseUnitDecimals,
+              fiatDecimals: feeQuote.currency.decimals,
+            );
+
   final feeRatio = _feeToAmountRatio(fiatRate, wallet, args, amount, fee, feeIsForeign, feeSymbol);
   final showHighFeeWarning = feeRatio != null && feeRatio > _highFeeThreshold;
 
   // Set when the commit comes back unresolved; the confirm sheet still closes
   // normally, and the warning sheet is shown afterwards.
   var unresolved = false;
+  // Set when the server said it refused the payment, on any try from this sheet,
+  // or the wallet would not send it. In the second case the sheet closes too, and
+  // the user is told why afterwards.
+  var buildAgain = false;
+  TxBuildFailure? stopped;
   // Set when the request never reached the server; the sheet closes (nothing was
   // sent) and the user lands back on the send form with the error toast shown.
   var connectionFailed = false;
@@ -107,26 +153,15 @@ Future<ConfirmSendResult> showConfirmSendSheet(
       description: i18n.shared.confirmSendDescription,
       amount: i18n.shared.amount,
       networkFee: i18n.shared.networkFee,
+      total: i18n.shared.confirmSendTotal,
       address: i18n.shared.address,
-      send: i18n.shared.sendSendButton,
+      send: i18n.shared.confirmSendButton(amountText),
       cancel: i18n.shared.cancel,
     ),
     coinSymbol: coinSymbol,
     iconAsset: wallet?.iconAsset ?? '',
-    // Every digit, straight from base units: the confirm sheet never rounds.
-    amountText: wallet == null
-        ? '0 $coinSymbol'
-        : shared.formatExactAmount(
-            args.tx.amountBaseUnits,
-            wallet.baseUnitDecimals,
-            symbol: coinSymbol,
-          ),
-    amountFiat: amountFiatMinor != null
-        ? shared.formatFiat(
-            amountFiatMinor.toDouble() / math.pow(10, quote!.currency.decimals),
-            quote.currency,
-          )
-        : null,
+    amountText: amountText,
+    amountFiat: amountFiatMinor != null ? fiatText(amountFiatMinor) : null,
     feeText: wallet == null
         ? '0 $feeSymbol'
         : shared.formatExactAmount(
@@ -135,6 +170,8 @@ Future<ConfirmSendResult> showConfirmSendSheet(
             symbol: feeSymbol,
           ),
     feeFiat: networkFeeFiat != null ? shared.formatFiat(networkFeeFiat, quote!.currency) : null,
+    totalText: totalText,
+    totalFiat: totalFiatMinor != null ? fiatText(totalFiatMinor) : null,
     address: args.destinationAddress,
     openAlias: args.destinationOpenAlias,
     contactName: args.destinationContactName,
@@ -145,22 +182,34 @@ Future<ConfirmSendResult> showConfirmSendSheet(
         : null,
     highFeeToken: _highFeeToken,
     highFeePercent: showHighFeeWarning ? '${(feeRatio * 100).round()}%' : null,
-    onConfirm: () => _commitTx(
-      context,
-      args,
-      onUnresolved: () => unresolved = true,
-      onConnectionFailed: () => connectionFailed = true,
-    ),
+    onConfirm: () {
+      onSending?.call();
+      return _commitTx(
+        context,
+        args,
+        onUnresolved: () => unresolved = true,
+        onRefused: () => buildAgain = true,
+        onStopped: (failure) {
+          buildAgain = true;
+          stopped = failure;
+        },
+        onConnectionFailed: () => connectionFailed = true,
+      );
+    },
   );
 
   if (unresolved) {
     if (context.mounted) await _showUnresolvedSendSheet(context);
     return ConfirmSendResult.unresolved;
   }
+  if (stopped case final failure?) {
+    if (context.mounted) await shared.showTxBuildFailure(context, i18n.shared, failure);
+    return ConfirmSendResult.buildAgain;
+  }
   // Nothing was sent: the sheet is already closed, the toast is shown, and the
   // user stays on the send form to retry — not a success, so no navigation.
-  if (connectionFailed) return ConfirmSendResult.cancelled;
-  return committed == true ? ConfirmSendResult.sent : ConfirmSendResult.cancelled;
+  if (committed == true && !connectionFailed) return ConfirmSendResult.sent;
+  return buildAgain ? ConfirmSendResult.buildAgain : ConfirmSendResult.cancelled;
 }
 
 /// Commits the transaction. Surfaces its own errors as snackbars (matching the
@@ -174,6 +223,8 @@ Future<void> _commitTx(
   BuildContext context,
   ConfirmSendScreenArgs args, {
   required VoidCallback onUnresolved,
+  required VoidCallback onRefused,
+  required ValueChanged<TxBuildFailure> onStopped,
   required VoidCallback onConnectionFailed,
 }) async {
   final manager = Provider.of<WalletManager>(context, listen: false);
@@ -191,9 +242,17 @@ Future<void> _commitTx(
       onUnresolved();
       return;
     }
-    // Rejected: nothing moved, so keep the sheet open to adjust and retry.
+    // Rejected, by the server's word: keep the sheet open to retry, which sends
+    // the same bytes and so cannot pay twice.
+    onRefused();
     if (context.mounted) shared.showBrandToast(context, i18n.shared.unknownError);
     rethrow;
+  } on TxBuildFailure catch (failure) {
+    // Not sent, because of an earlier payment. Close the sheet (return normally)
+    // and let the caller say what became of that one. Then the form builds this
+    // one again, for the user to confirm if they still want it.
+    onStopped(failure);
+    return;
   } on RequestNotSentException {
     // Never reached the server (no connection / Tor circuit): nothing was sent.
     // Close the sheet and return to the form rather than leave it open.

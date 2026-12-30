@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:spice_wallet/app_version.dart';
+import 'package:spice_wallet/util/coin_assets.dart';
 import 'package:spice_wallet/util/logging.dart';
 import 'package:spice_wallet/util/platform.dart';
 import 'package:provider/provider.dart';
@@ -29,7 +30,8 @@ import 'package:wallet_backup_platform/backup_ui.dart' show BackupLocalizations;
 import 'package:wallet_fhse/security_keys_ui.dart'
     show AppLockTile, DesktopAutoLockTile, FhseLocalizations, SecurityKeysState, securityKeysState;
 import 'package:wallet_fhse/wallet_fhse.dart' show SecurityKeyService;
-import 'package:wallet_infra/wallet_infra.dart' show SyncFrequency, loadSyncFrequency;
+import 'package:wallet_infra/wallet_infra.dart'
+    show NumberSeparators, SyncFrequency, loadSyncFrequency;
 
 /// Desktop: settings as a wide centered modal (opened from the sidebar); mobile
 /// keeps the full-screen tab.
@@ -67,23 +69,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Toggles animate only after the stored values have loaded, so they don't
   // slide from off→on when the screen first appears.
   var _animateToggles = false;
-  String _appVersion = '';
-  String _buildNumber = '';
 
   @override
   void initState() {
     super.initState();
     _loadPreferences();
-    _loadPackageInfo();
-  }
-
-  void _loadPackageInfo() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    if (!mounted) return;
-    setState(() {
-      _appVersion = packageInfo.version;
-      _buildNumber = packageInfo.buildNumber;
-    });
   }
 
   void _loadPreferences() async {
@@ -229,6 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       iconColor: BrandColors.error,
       title: i18n.shared.settingsDeleteWalletButton,
       body: i18n.shared.settingsDeleteWalletDialogText,
+      acknowledgeLabel: i18n.shared.settingsDeleteWalletHavePhrase,
       confirmLabel: i18n.shared.settingsDeleteWalletDialogDeleteButton,
       cancelLabel: i18n.shared.cancel,
       onConfirm: _deleteWallet,
@@ -287,7 +278,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Tears down background sync *before* the files go, so the foreground
     // service's isolate can't keep syncing (and rewriting) a deleted wallet.
     // The order lives in wallet-core so both apps cannot drift on it.
-    await stopSyncAndDeleteWallets(manager);
+    try {
+      await stopSyncAndDeleteWallets(manager);
+    } catch (e) {
+      // Only when nothing was deleted: the app could not write that it began.
+      log(LogLevel.error, 'Deleting the wallet failed: $e');
+      if (mounted) showBrandToast(context, AppLocalizations.of(context)!.shared.unknownError);
+      return;
+    }
     if (mounted) {
       Navigator.pushNamedAndRemoveUntil(context, '/welcome', (Route<dynamic> route) => false);
     }
@@ -305,9 +303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final i18n = AppLocalizations.of(context)!;
     final fiatRate = context.read<FiatRateModel>();
     // The priced mainnet coins the wallet uses, previewed in the sheet.
-    final priced = context
-        .read<WalletManager>()
-        .allWallets
+    final priced = listedCoins(context.read<WalletManager>())
         .where((w) => !w.isTestnet && fiatRate.isSupported(w.coinSymbol))
         .toList();
     final configured = priced.where((w) => w.connectionAddress.isNotEmpty).toList();
@@ -321,6 +317,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
     );
   }
+
+  void _showNumberSeparators() => showNumberSeparatorsSheet(
+    context,
+    strings: AppLocalizations.of(context)!.shared,
+    currency: context.read<FiatRateModel>().fiatCurrency,
+  );
 
   void _showOpenAliasSettings() async {
     final changed = await showOpenAliasSheet(context);
@@ -401,6 +403,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final groups = <Widget>[
       SettingsGroup(
         label: i18n.shared.settingsSectionGeneral,
+        icon: HeadingIcons.general,
         tiles: [
           SettingsNavTile(
             title: i18n.shared.settingsThemeLabel,
@@ -412,10 +415,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _languageNames[language.language] ?? language.language.toUpperCase(),
             onTap: () => showLanguageSheet(context),
           ),
-          SettingsLinkTile(
+          SettingsNavTile(
             title: i18n.shared.settingsFiatApiSettingsLabel,
-            subtitle: fiatSubtitle,
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
+            value: fiatSubtitle,
             onTap: _showFiatApiSettings,
           ),
           // Needs a price to work from, so it is only offered with prices on.
@@ -425,10 +427,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: trimDecimalsValue(i18n.shared, fiatRate.trimDecimals, fiatRate.fiatCurrency),
               onTap: _showTrimDecimals,
             ),
+          SettingsNavTile(
+            title: i18n.shared.numberSeparatorsLabel,
+            value: numberSeparatorsValue(NumberSeparators.current),
+            valueMono: true,
+            onTap: _showNumberSeparators,
+          ),
         ],
       ),
       SettingsGroup(
         label: i18n.shared.settingsSectionSecurityPrivacy,
+        icon: HeadingIcons.lock,
         tiles: [
           // Always on: how long the app may be away before it asks again.
           const AppLockTile(),
@@ -439,30 +448,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: _securityKeysValue(FhseLocalizations.of(context)),
               onTap: _openAdvancedSecurity,
             ),
-          SettingsLinkTile(
+          SettingsNavTile(
             title: i18n.shared.settingsTorSettingsLabel,
-            subtitle: _torModeLabel(i18n),
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
+            value: _torModeLabel(i18n),
             onTap: _showTorSettings,
           ),
-          SettingsLinkTile(
+          SettingsNavTile(
             title: i18n.shared.settingsOpenAliasSettingsLabel,
-            subtitle: _openAliasModeLabel(i18n),
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
+            value: _openAliasModeLabel(i18n),
             onTap: _showOpenAliasSettings,
           ),
-          SettingsLinkTile(
+          SettingsNavTile(
             title: i18n.shared.securityChecklistLabel,
-            subtitle: _checklistShown
+            value: _checklistShown
                 ? i18n.shared.securityChecklistShown
                 : i18n.shared.securityChecklistHidden,
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
             onTap: _showSecurityChecklist,
           ),
         ],
       ),
       SettingsGroup(
         label: i18n.shared.settingsSectionData,
+        icon: HeadingIcons.data,
         tiles: [
           SettingsNavTile(
             title: BackupLocalizations.of(context).backupTitle,
@@ -479,28 +486,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           // Only meaningful with logs to export.
           if (Platform.isIOS && _loggingEnabled)
-            SettingsLinkTile(
+            SettingsActionTile(
               title: i18n.shared.settingsExportLogsLabel,
               linkLabel: i18n.shared.settingsExportLogsButton,
               onTap: _exportLogs,
             ),
           // Each only while there is something to delete.
           if (hasContacts)
-            SettingsLinkTile(
+            SettingsActionTile(
               title: i18n.shared.settingsDeleteAddressBookButton,
-              titleColor: BrandColors.error,
+              destructive: true,
               onTap: _showDeleteAddressBookDialog,
             ),
           if (hasLabels)
-            SettingsLinkTile(
+            SettingsActionTile(
               title: i18n.shared.settingsDeleteAddressLabelsButton,
-              titleColor: BrandColors.error,
+              destructive: true,
               onTap: _showDeleteAddressLabelsDialog,
             ),
         ],
       ),
       SettingsGroup(
         label: i18n.shared.settingsSectionBehaviour,
+        icon: HeadingIcons.behavior,
         tiles: [
           if (isMobile)
             SettingsNavTile(
@@ -527,21 +535,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       SettingsGroup(
         label: i18n.shared.settingsSectionWallet,
+        icon: HeadingIcons.wallet,
         tiles: [
-          SettingsLinkTile(
-            title: i18n.settingsSeedPhraseLabel,
-            linkLabel: i18n.shared.settingsLwsViewKeysButton,
-            onTap: _revealSeed,
-          ),
-          SettingsLinkTile(
+          SettingsNavTile(title: i18n.settingsSeedPhraseLabel, onTap: _revealSeed),
+          SettingsActionTile(
             title: i18n.shared.settingsDeleteWalletButton,
-            titleColor: BrandColors.error,
+            destructive: true,
             onTap: _showDeleteWalletDialog,
           ),
         ],
       ),
       SettingsGroup(
         label: i18n.shared.settingsSectionAbout,
+        icon: HeadingIcons.about,
         tiles: [
           SettingsNavTile(
             title: i18n.welcomeTermsLink,
@@ -561,7 +567,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final versionFooter = Center(
       child: Text(
-        'Spice Wallet v$_appVersion (build $_buildNumber)',
+        'Spice Wallet v$appVersion (build $appBuildNumber)',
         style: BrandText.caption.copyWith(color: BrandColors.inkFaint),
       ),
     );
@@ -569,7 +575,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (widget.asModal) return _modalBody(i18n, groups, versionFooter);
 
     final tiles = <Widget>[
-      for (var i = 0; i < groups.length; i++) ...[if (i > 0) const SizedBox(height: 20), groups[i]],
+      for (var i = 0; i < groups.length; i++) ...[if (i > 0) const SizedBox(height: 18), groups[i]],
       const SizedBox(height: 20),
       versionFooter,
     ];
@@ -637,7 +643,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Text(
                   i18n.shared.settingsTitle,
                   style: TextStyle(
-                    fontFamily: 'Ubuntu',
+                    fontFamily: BrandFonts.text,
                     fontSize: 21,
                     height: 1.25,
                     fontWeight: FontWeight.w700,

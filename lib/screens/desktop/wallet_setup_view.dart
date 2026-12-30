@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:spice_wallet/screens/desktop/onboarding_steps.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
@@ -39,7 +38,7 @@ class _DesktopWalletSetupViewState extends State<DesktopWalletSetupView> {
   Widget build(BuildContext context) {
     final l = widget.labels;
     return DesktopOnboardingScaffold(
-      logo: SvgPicture.asset('assets/spice-mark.svg', height: 52, excludeFromSemantics: true),
+      logo: onboardingLogo(),
       title: l.title,
       description: l.subtitle,
       step: 3,

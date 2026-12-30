@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:spice_wallet/widgets/lws_approval_notice.dart';
+import 'package:spice_wallet/screens/history.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
@@ -26,7 +26,7 @@ class DesktopCoinHomeView extends StatelessWidget {
   const DesktopCoinHomeView({super.key, required this.coinSymbol});
 
   static TextStyle get _bigFiat => const TextStyle(
-    fontFamily: 'Ubuntu Mono',
+    fontFamily: BrandFonts.mono,
     fontSize: 40,
     height: 1,
     fontWeight: FontWeight.w700,
@@ -51,7 +51,7 @@ class DesktopCoinHomeView extends StatelessWidget {
     final hasTokens = assets.length > 1;
     final configured = wallet.connectionAddress.isNotEmpty;
     final totalFiat = aggregateUnlockedFiat(manager, wallet, fiatRate.rateFor);
-    final notice = lwsApprovalNotice(i18n, wallet);
+    final notice = coinNotices(i18n, manager, wallet);
     // This chain's own payments on their way in and balance chart: the chain
     // coin (paying its tokens' gas) and each token as a line of its own.
     final tokens = assets.where((a) => a != wallet).toList();
@@ -67,59 +67,49 @@ class DesktopCoinHomeView extends StatelessWidget {
     final incoming = sections.incoming(coins);
     final chart = sections.chart(coins);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(44, 30, 44, 36),
+    final top = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DesktopBackLink(label: i18n.navigationBarHome, onTap: () => Navigator.pop(context)),
-            const SizedBox(height: 18),
-            if (notice != null) ...[notice, const SizedBox(height: 18)],
-            _headerCard(context, i18n, wallet, fiatRate, totalFiat, configured, chainSymbol),
-            const SizedBox(height: 24),
-            if (incoming == null)
-              chart
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 100, child: incoming),
-                  const SizedBox(width: 20),
-                  Expanded(flex: 125, child: chart),
-                ],
-              ),
-            const SizedBox(height: 28),
-            if (hasTokens) ...[
-              SectionHeader(label: i18n.coinHomeAssetsTitle, padding: EdgeInsets.zero),
-              const SizedBox(height: 12),
-              for (final a in assets) ...[
-                _AssetRow(wallet: a, fiatRate: fiatRate),
-                const SizedBox(height: 8),
-              ],
-              const SizedBox(height: 20),
+        DesktopBackLink(label: i18n.navigationBarHome, onTap: () => Navigator.pop(context)),
+        const SizedBox(height: 18),
+        if (notice != null) ...[notice, const SizedBox(height: 18)],
+        _headerCard(context, i18n, wallet, fiatRate, totalFiat, configured, chainSymbol),
+        const SizedBox(height: 24),
+        if (incoming == null)
+          chart
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 100, child: incoming),
+              const SizedBox(width: 20),
+              Expanded(flex: 125, child: chart),
             ],
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                SectionHeader(label: i18n.shared.coinHomeActivityTitle, padding: EdgeInsets.zero),
-                if (wallet.syncBlocksRemaining != null)
-                  Text(
-                    i18n.coinHomeBalancesMayBeStale,
-                    style: TextStyle(
-                      fontFamily: 'Ubuntu',
-                      fontSize: 12,
-                      height: 1,
-                      color: BrandColors.inkFaint,
-                    ),
-                  ),
-              ],
+          ),
+        const SizedBox(height: 20),
+        if (hasTokens) ...[
+          ListCard(
+            header: SectionHeader(
+              label: i18n.coinHomeAssetsTitle,
+              icon: HeadingIcons.assets,
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 3),
             ),
-            const SizedBox(height: 8),
-            ..._activity(context, i18n, wallet, assets, hasTokens, fiatRate, chainSymbol),
-          ],
+            children: [for (final a in assets) _AssetRow(wallet: a, fiatRate: fiatRate)],
+          ),
+          const SizedBox(height: 20),
+        ],
+      ],
+    );
+    // Slivers, so that only the transactions on screen are built.
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(44, 30, 44, 0),
+          sliver: SliverToBoxAdapter(child: top),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(44, 0, 44, 36),
+          sliver: _activity(context, i18n, wallet, assets, hasTokens, fiatRate, chainSymbol),
         ),
       ],
     );
@@ -177,7 +167,7 @@ class DesktopCoinHomeView extends StatelessWidget {
                   child: Text(
                     wallet.blockchainName,
                     style: TextStyle(
-                      fontFamily: 'Ubuntu',
+                      fontFamily: BrandFonts.text,
                       fontSize: 16,
                       height: 1.2,
                       fontWeight: FontWeight.w500,
@@ -221,7 +211,7 @@ class DesktopCoinHomeView extends StatelessWidget {
                         coinAmount,
                         semanticsLabel: loadingLabel,
                         style: TextStyle(
-                          fontFamily: 'Ubuntu Mono',
+                          fontFamily: BrandFonts.mono,
                           fontSize: 15,
                           height: 1,
                           color: BrandColors.inkMuted,
@@ -231,6 +221,13 @@ class DesktopCoinHomeView extends StatelessWidget {
                     if (configured) ...[
                       const SizedBox(height: 14),
                       ConnectionPills(wallet: wallet),
+                    ],
+                    if (wallet.syncBlocksRemaining != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        i18n.coinHomeBalancesMayBeStale,
+                        style: BrandText.caption.copyWith(color: BrandColors.inkFaint),
+                      ),
                     ],
                   ],
                 ),
@@ -266,8 +263,13 @@ class DesktopCoinHomeView extends StatelessWidget {
     );
   }
 
-  Widget _action(IconData icon, String label, VoidCallback? onPressed) =>
-      BrandButton.secondary(label: label, icon: icon, expand: false, onPressed: onPressed);
+  Widget _action(IconData icon, String label, VoidCallback? onPressed) => BrandButton.secondary(
+    label: label,
+    icon: icon,
+    toolbar: true,
+    expand: false,
+    onPressed: onPressed,
+  );
 
   Widget _statusPill(AppLocalizations i18n, CryptoWallet wallet, bool configured) {
     final (Color? dot, String text) = _status(i18n, wallet, configured);
@@ -292,7 +294,7 @@ class DesktopCoinHomeView extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              fontFamily: 'Ubuntu',
+              fontFamily: BrandFonts.text,
               fontSize: 12.5,
               height: 1,
               color: BrandColors.inkMuted,
@@ -319,7 +321,7 @@ class DesktopCoinHomeView extends StatelessWidget {
     }
   }
 
-  List<Widget> _activity(
+  Widget _activity(
     BuildContext context,
     AppLocalizations i18n,
     CryptoWallet chain,
@@ -335,63 +337,58 @@ class DesktopCoinHomeView extends StatelessWidget {
 
     if (entries.isEmpty) {
       final needsExplorer = chain.supportsExplorerUrl && chain.explorerAddress.isEmpty;
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: needsExplorer
-              ? BrandButton.outline(
-                  label: i18n.coinHomeAddExplorerButton,
-                  icon: Icons.search,
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    '/explorer_setup',
-                    arguments: ExplorerSetupScreenArgs(coinSymbol: chainSymbol),
-                  ),
-                )
-              : Text(i18n.shared.noTransactions, style: BrandText.bodyMuted),
+      return SliverToBoxAdapter(
+        child: ListCard(
+          header: HistoryHeader(label: i18n.shared.historyTitle),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
+              child: needsExplorer
+                  ? BrandButton.outline(
+                      label: i18n.coinHomeAddExplorerButton,
+                      icon: Icons.search,
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/explorer_setup',
+                        arguments: ExplorerSetupScreenArgs(coinSymbol: chainSymbol),
+                      ),
+                    )
+                  : Text(i18n.shared.noTransactions, style: BrandText.bodyMuted),
+            ),
+          ],
         ),
-      ];
+      );
     }
 
-    final rows = <Object>[];
-    DateTime? lastDay;
-    for (final e in entries) {
-      final d = DateTime.fromMillisecondsSinceEpoch(e.tx.timestamp * 1000);
-      final day = DateTime(d.year, d.month, d.day);
-      if (day != lastDay) {
-        rows.add(DateFormat('d MMMM').format(day).toUpperCase());
-        lastDay = day;
-      }
-      rows.add(e);
-    }
-
-    return [
-      for (var i = 0; i < rows.length; i++)
-        if (rows[i] is String)
-          Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 16, bottom: 4),
-            child: SectionHeader(label: rows[i] as String, padding: EdgeInsets.zero),
-          )
-        else
-          Builder(
-            builder: (context) {
-              final e = rows[i] as TxEntry;
-              final next = i + 1 < rows.length ? rows[i + 1] : null;
-              return TxActivityRow(
-                tx: e.tx,
-                asset: e.asset,
-                labels: TxActivityLabels(
-                  received: i18n.shared.coinHomeReceived,
-                  sent: i18n.shared.coinHomeSent,
-                ),
-                fiatRate: fiatRate,
-                showCoinIcon: hasTokens,
-                showDivider: next is TxEntry,
-                onTap: () => TxDetailsDialog.show(context, e.asset, e.tx),
-              );
-            },
+    return SliverTxTimeline<TxEntry>(
+      rows: txTimelineRows(entries, (e) => e.tx.timestamp),
+      coinIcons: hasTokens,
+      header: HistoryHeader(
+        label: i18n.shared.historyTitle,
+        viewAllLabel: i18n.shared.historyViewAll,
+        onViewAll: () => Navigator.pushNamed(
+          context,
+          '/history',
+          arguments: HistoryScreenArgs.chain(
+            coinSymbol: chainSymbol,
+            backLabel: chain.blockchainName,
           ),
-    ];
+        ),
+      ),
+      itemBuilder: (context, row) => TxActivityRow(
+        tx: row.item.tx,
+        asset: row.item.asset,
+        labels: TxActivityLabels(
+          received: i18n.shared.coinHomeReceived,
+          sent: i18n.shared.coinHomeSent,
+        ),
+        fiatRate: fiatRate,
+        showDay: row.startsDay,
+        showMonth: row.startsMonth,
+        showCoinIcon: hasTokens,
+        onTap: () => TxDetailsDialog.show(context, row.item.asset, row.item.tx),
+      ),
+    );
   }
 
   void _openReceive(BuildContext context, String coinSymbol) => Navigator.pushNamed(
@@ -449,7 +446,7 @@ class _AssetRow extends StatelessWidget {
   const _AssetRow({required this.wallet, required this.fiatRate});
 
   static TextStyle get _fiat => const TextStyle(
-    fontFamily: 'Ubuntu Mono',
+    fontFamily: BrandFonts.mono,
     fontSize: 14,
     height: 1,
     fontWeight: FontWeight.w700,
@@ -473,13 +470,8 @@ class _AssetRow extends StatelessWidget {
 
     // One node per asset: name, amount and value read together.
     return MergeSemantics(
-      child: Container(
-        decoration: BoxDecoration(
-          color: BrandColors.card,
-          border: Border.all(color: BrandColors.border),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
         child: Row(
           children: [
             ExcludeSemantics(
@@ -493,7 +485,7 @@ class _AssetRow extends StatelessWidget {
                   Text(
                     wallet.assetName,
                     style: TextStyle(
-                      fontFamily: 'Ubuntu',
+                      fontFamily: BrandFonts.text,
                       fontSize: 14.5,
                       height: 1.25,
                       fontWeight: FontWeight.w500,
@@ -508,7 +500,7 @@ class _AssetRow extends StatelessWidget {
                         ? null
                         : AppLocalizations.of(context)!.shared.a11yLoading,
                     style: TextStyle(
-                      fontFamily: 'Ubuntu Mono',
+                      fontFamily: BrandFonts.mono,
                       fontSize: 11.5,
                       height: 1.3,
                       color: BrandColors.inkMuted,

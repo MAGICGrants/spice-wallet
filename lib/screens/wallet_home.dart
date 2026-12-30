@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:spice_wallet/l10n/app_localizations.dart';
 import 'package:spice_wallet/l10n/shared_strings.dart';
@@ -14,12 +13,15 @@ import 'package:spice_wallet/screens/coin_home.dart';
 import 'package:spice_wallet/screens/connection_setup.dart';
 import 'package:spice_wallet/screens/desktop/home_shell.dart';
 import 'package:spice_wallet/screens/desktop/home_view.dart';
+import 'package:spice_wallet/screens/explorer_setup.dart';
 import 'package:spice_wallet/screens/receive.dart';
 import 'package:spice_wallet/screens/send.dart';
 import 'package:spice_wallet/screens/verify_seed.dart';
+import 'package:spice_wallet/services/tor_settings_service.dart';
 import 'package:spice_wallet/util/coin_assets.dart';
 import 'package:spice_wallet/widgets/connection_status_indicator.dart';
 import 'package:spice_wallet/widgets/home_labels.dart';
+import 'package:spice_wallet/widgets/loading_bar.dart';
 import 'package:spice_wallet/widgets/open_alias_sheet.dart';
 import 'package:spice_wallet/widgets/tor_settings_sheet.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
@@ -36,7 +38,7 @@ class WalletHomeScreen extends StatefulWidget {
 }
 
 class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBindingObserver {
-  late final SecurityChecklist _checklist = appSecurityChecklist();
+  late final SecurityChecklist _checklist = appSecurityChecklist(context);
 
   @override
   void initState() {
@@ -93,11 +95,26 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBinding
     unawaited(manager.bootstrap());
   }
 
+  /// Tor itself while it is off, and once it is on the first server or explorer
+  /// that is still reached without it: each has its own switch.
+  Future<void> _openTorStep() async {
+    final wallets = context.read<WalletManager>().allWallets;
+    final server = wallets.where((w) => w.serverSkipsTor).firstOrNull;
+    final explorer = wallets.where((w) => w.explorerSkipsTor).firstOrNull;
+    if (TorSettingsService.sharedInstance.torMode == TorMode.disabled) {
+      await showTorSettingsSheet(context);
+    } else if (server != null) {
+      await openConnectionSetup(context, coinSymbol: chainSymbolOf(server));
+    } else if (explorer != null) {
+      await openExplorerSetup(context, coinSymbol: chainSymbolOf(explorer));
+    }
+  }
+
   Future<void> _openStep(SecurityStep step) => switch (step) {
     SecurityStep.verifySeed =>
       isDesktop ? showVerifySeedSheet(context) : Navigator.pushNamed(context, '/verify_seed'),
     SecurityStep.autoBackup => Navigator.pushNamed(context, '/metadata_backup'),
-    SecurityStep.tor => showTorSettingsSheet(context),
+    SecurityStep.tor => _openTorStep(),
     SecurityStep.privateLookups => showPrivateLookupSheets(context),
     SecurityStep.securityKeys => Navigator.pushNamed(context, '/advanced_security'),
   };
@@ -231,8 +248,8 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> with WidgetsBinding
         onSwap: swap,
       ),
       incoming: incoming,
-      accounts: Column(
-        spacing: 10,
+      accounts: ListCard(
+        radius: BrandRadii.field,
         children: [
           for (final c in chainCoins)
             _CoinCard(
@@ -268,7 +285,7 @@ class _CoinCard extends StatelessWidget {
   });
 
   static TextStyle get _cardBalanceStyle => TextStyle(
-    fontFamily: 'Ubuntu Mono',
+    fontFamily: BrandFonts.mono,
     fontSize: 14.5,
     fontWeight: FontWeight.w700,
     height: 1,
@@ -329,70 +346,62 @@ class _CoinCard extends StatelessWidget {
     final balanceFiat = fiatOverride ?? ownFiat;
     final (dotColor, statusText) = _status(i18n);
 
-    return Material(
-      color: BrandColors.card,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: BrandColors.border),
-        borderRadius: BorderRadius.circular(BrandRadii.field),
-      ),
-      child: Semantics(
-        container: true,
-        button: true,
-        child: InkWell(
-          mouseCursor: WidgetStateMouseCursor.clickable,
-          onTap: () => _open(context),
-          borderRadius: BorderRadius.circular(BrandRadii.field),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-            child: Row(
-              children: [
-                _leading(),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        wallet.blockchainName,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          height: 1.25,
-                          color: BrandColors.ink,
-                        ),
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
+        onTap: () => _open(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          child: Row(
+            children: [
+              _leading(),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      wallet.blockchainName,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                        color: BrandColors.ink,
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          if (dotColor != null) ...[
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              statusText,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w400,
-                                height: 1.3,
-                                color: BrandColors.inkMuted,
-                              ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (dotColor != null) ...[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w400,
+                              height: 1.3,
+                              color: BrandColors.inkMuted,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                if (configured) _trailingBalance(i18n, balance, balanceFiat),
-                Icon(Icons.chevron_right, size: 20, color: BrandColors.inkMuted),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              if (configured) _trailingBalance(i18n, balance, balanceFiat),
+              Icon(Icons.chevron_right, size: 20, color: BrandColors.inkMuted),
+            ],
           ),
         ),
       ),
@@ -418,7 +427,7 @@ class _CoinCard extends StatelessWidget {
         child: Semantics(
           label: i18n.shared.a11yLoading,
           excludeSemantics: true,
-          child: Skeletonizer(child: Text('0.000000', style: _cardBalanceStyle)),
+          child: LoadingBar('0.000000', style: _cardBalanceStyle),
         ),
       );
     }

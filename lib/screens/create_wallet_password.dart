@@ -7,6 +7,7 @@ import 'package:spice_wallet/util/platform.dart';
 import 'package:spice_wallet/models/fiat_rate_model.dart';
 import 'package:spice_wallet/screens/create_wallet.dart';
 import 'package:spice_wallet/screens/desktop/create_password_view.dart';
+import 'package:spice_wallet/screens/desktop/onboarding_steps.dart';
 import 'package:spice_wallet/util/logging.dart';
 import 'package:spice_wallet/widgets/ui/ui.dart';
 import 'package:wallet_domain/wallet_domain.dart';
@@ -22,7 +23,15 @@ class CreateWalletPasswordArgs {
   /// A restore from an existing seed, as opposed to a new wallet: afterwards
   /// the metadata backup reports what it found, or offers a backup file.
   final bool restored;
-  const CreateWalletPasswordArgs({required this.seed, required this.from, required this.restored});
+
+  /// Over a wallet that does not open, whose files are kept aside.
+  final bool startOver;
+  const CreateWalletPasswordArgs({
+    required this.seed,
+    required this.from,
+    required this.restored,
+    this.startOver = false,
+  });
 }
 
 class CreateWalletPasswordScreen extends StatefulWidget {
@@ -57,7 +66,12 @@ class _CreateWalletPasswordScreenState extends State<CreateWalletPasswordScreen>
     final manager = Provider.of<WalletManager>(context, listen: false);
     manager.setWalletPassword(password);
     try {
-      await manager.restoreAll(seed: args.seed, from: args.from, freshSeed: !args.restored);
+      await manager.restoreAll(
+        seed: args.seed,
+        from: args.from,
+        freshSeed: !args.restored,
+        startOver: args.startOver,
+      );
     } catch (error) {
       log(LogLevel.error, error.toString());
       if (mounted) {
@@ -72,7 +86,7 @@ class _CreateWalletPasswordScreenState extends State<CreateWalletPasswordScreen>
     }
     manager.syncInBackground();
     if (mounted) {
-      if (args.restored) scheduleImportWalletData(context);
+      if (args.restored) scheduleImportWalletData(context, logo: onboardingLogo());
       Provider.of<FiatRateModel>(context, listen: false).startService(walletManager: manager);
       Navigator.pushNamedAndRemoveUntil(context, '/wallet_home', (route) => false);
     }
